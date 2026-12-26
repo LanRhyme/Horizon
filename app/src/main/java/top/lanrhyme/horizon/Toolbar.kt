@@ -87,20 +87,65 @@ internal fun AddressField(b: Browser, modifier: Modifier, raised: Boolean = fals
                 modifier = Modifier.size(if (home) 17.dp else 14.dp),
                 tint = if (insecure) c.warning else text.copy(if (glass != null) .82f else .62f))
             Spacer(Modifier.width(5.dp))
-            val host = remember(page.url) { page.url.toUri().authority.orEmpty().substringAfterLast('@').removePrefix("www.") }
-            Text(if (!home) host else if (page.privateMode) "隐私搜索或输入网址" else "搜索或输入网址",
+            Text(addressLabel(page),
                 color = text.copy(if (home) .82f else 1f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        when {
-            home -> Spacer(Modifier.width(44.dp))
-            page.loading -> ChromeAction(Tabler.X, "停止加载", size = 44.dp, tint = text) {
-                page.session?.stop()
-                page.endLoad()
+        if (home) Spacer(Modifier.width(44.dp)) else ReloadAction(b, 44.dp, text)
+    }
+}
+
+@Composable
+private fun addressLabel(page: Tab): String = remember(page.url, page.privateMode) {
+    if (page.url.isBlank()) {
+        if (page.privateMode) "隐私搜索或输入网址" else "搜索或输入网址"
+    } else page.url.toUri().authority.orEmpty().substringAfterLast('@').removePrefix("www.")
+}
+
+@Composable
+private fun ReloadAction(b: Browser, size: Dp, tint: Color) {
+    val page = b.tab
+    if (page.loading) ChromeAction(Tabler.X, "停止加载", size = size, tint = tint) {
+        page.session?.stop()
+        page.endLoad()
+    } else ChromeAction(Tabler.Reload, "刷新", size = size, tint = tint) {
+        if (page.error) b.reload() else page.session?.reload()
+    }
+}
+
+@Composable
+internal fun SidebarNavigation(b: Browser) {
+    val page = b.tab
+    ChromeAction(Tabler.ChevronLeft, "后退", page.back) { page.session?.goBack() }
+    ChromeAction(Tabler.ChevronRight, "前进", page.forward) { page.session?.goForward() }
+    if (page.url.isBlank()) ChromeAction(Tabler.AdjustmentsHorizontal, "自定义首页") { b.panel = Panel.Customize }
+    else ReloadAction(b, 40.dp, RevoTheme.colors.text)
+}
+
+@Composable
+internal fun SidebarAddress(b: Browser) {
+    val page = b.tab
+    val c = RevoTheme.colors
+    val home = page.url.isBlank()
+    val shape = RevoTheme.corners.smoothShape(14.dp)
+    Row(Modifier.fillMaxWidth().height(44.dp).shadow(2.dp, shape).background(c.panelHi)
+        .glassBorder(shape).revoHover(shape = shape).clickable(role = Role.Button) { b.panel = Panel.Search },
+        verticalAlignment = Alignment.CenterVertically) {
+        if (home) {
+            Icon(if (page.privateMode) Tabler.EyeOff else Tabler.Search, null,
+                Modifier.padding(horizontal = 12.dp).size(18.dp), tint = c.icon)
+        } else {
+            val insecure = page.url.startsWith("http://", true)
+            val icon = when {
+                insecure -> Tabler.AlertTriangle
+                page.privateMode -> Tabler.EyeOff
+                else -> Tabler.Lock
             }
-            else -> ChromeAction(Tabler.Reload, "刷新", size = 44.dp, tint = text) {
-                if (page.error) b.reload() else page.session?.reload()
-            }
+            ChromeAction(icon, if (insecure) "未加密连接 · 网站信息与权限" else "网站信息与权限",
+                tint = if (insecure) c.warning else c.icon) { b.panel = Panel.Site }
         }
+        Text(addressLabel(page), Modifier.weight(1f), color = if (home) c.subText else c.text,
+            fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (!home) Share(b, iconSize = 20.dp)
     }
 }
 
@@ -119,9 +164,9 @@ private fun NewTab(b: Browser) {
 }
 
 @Composable
-private fun Share(b: Browser) {
+internal fun Share(b: Browser, iconSize: Dp = 26.dp) {
     val context = LocalContext.current
-    Control(Tabler.Share2, "分享网页", longLabel = "新建标签页", longPress = { b.newTab(privateMode = b.tab.privateMode) }) {
+    Control(Tabler.Share2, "分享网页", iconSize = iconSize, longLabel = "新建标签页", longPress = { b.newTab(privateMode = b.tab.privateMode) }) {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, b.tab.url)
         context.startActivity(Intent.createChooser(send, null))
     }

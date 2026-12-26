@@ -35,6 +35,15 @@ class TabNavigationTest {
         assertTrue(useSidebar(914f, 1293f))
     }
 
+    @Test fun addressMovesIntoTheSidebarOnlyOnLandscapeTablets() {
+        assertTrue(useSidebarAddress(1292f, 914f))
+        assertTrue(useSidebarAddress(700f, 500f))
+        assertFalse(useSidebarAddress(914f, 1292f))
+        assertFalse(useSidebarAddress(800f, 800f))
+        assertFalse(useSidebarAddress(873f, 393f))
+        assertFalse(useSidebarAddress(699f, 560f))
+    }
+
     @Test fun verticalPageSwipesExposeThePageAndRestoreControls() {
         assertEquals(true, hidePhoneControls(4f, -36f, 36f))
         assertEquals(false, hidePhoneControls(-4f, 36f, 36f))

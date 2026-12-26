@@ -35,6 +35,9 @@ internal fun swipeStep(offset: Float, threshold: Float) = when {
 
 internal fun useSidebar(widthDp: Float, heightDp: Float) = widthDp >= 700 && heightDp >= 500
 
+internal fun useSidebarAddress(widthDp: Float, heightDp: Float) =
+    widthDp > heightDp && useSidebar(widthDp, heightDp)
+
 internal fun hidePhoneControls(dx: Float, dy: Float, threshold: Float): Boolean? =
     if (abs(dy) >= threshold && abs(dy) > abs(dx)) dy < 0f else null
 

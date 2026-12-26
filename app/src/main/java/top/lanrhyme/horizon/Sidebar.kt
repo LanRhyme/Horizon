@@ -44,7 +44,7 @@ internal val Tab.caption get() = when {
 }
 
 @Composable
-fun Sidebar(b: Browser, rail: Boolean, drawer: Boolean = false) {
+fun Sidebar(b: Browser, rail: Boolean, drawer: Boolean = false, sideAddress: Boolean = false) {
     val c = RevoTheme.colors
     val look = b.look
     val page = b.tab
@@ -53,32 +53,40 @@ fun Sidebar(b: Browser, rail: Boolean, drawer: Boolean = false) {
     val (pinned, normal) = groups
     val shape = RevoTheme.corners.smoothShape(13.dp)
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val short = maxHeight < 560.dp
+        val short = maxHeight < if (sideAddress) 612.dp else 560.dp
         val tiny = maxHeight < 385.dp
         val dense = look.dense || short
-        val showFooter = look.showFooter && maxHeight >= (if (dense) 590.dp else 655.dp)
+        val extra = if (!sideAddress) 0.dp else if (rail && page.url.isNotEmpty()) 168.dp else 52.dp
+        val showFooter = look.showFooter && maxHeight - extra >= (if (dense) 590.dp else 655.dp)
         Column(Modifier.fillMaxSize().padding(horizontal = if (rail) 8.dp else 12.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
             if (rail) {
                 ChromeAction(if (look.right) Tabler.LayoutSidebarRightExpand else Tabler.LayoutSidebarLeftExpand, "展开侧栏") { look.collapsed = false }
                 if (!tiny) ChromeAction(Tabler.Search, "搜索或输入网址") { b.panel = Panel.Search }
+                if (sideAddress && page.url.isNotEmpty()) {
+                    SidebarNavigation(b)
+                    if (!short) Share(b, iconSize = 20.dp)
+                }
                 if (!tiny) SpacePicker(b, true)
             } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween) {
-                    ChromeAction(if (drawer) Tabler.X else if (look.right) Tabler.LayoutSidebarRightCollapse else Tabler.LayoutSidebarLeftCollapse,
-                        if (drawer) "关闭侧栏" else "折叠侧栏") {
-                        if (drawer) b.panel = Panel.None else look.collapsed = true
-                    }
+                    if (sideAddress) SidebarNavigation(b) else CollapseSidebar(b, drawer)
                     Spacer(Modifier.weight(1f))
-                    if (!drawer && page.url.isNotEmpty()) {
+                    // Six 40 dp buttons fit at 264 dp including the two 12 dp gutters.
+                    if (!drawer && page.url.isNotEmpty() && (!sideAddress || this@BoxWithConstraints.maxWidth >= 264.dp)) {
                         val paired = b.split != null
                         ChromeAction(Tabler.LayoutColumns, if (paired) "退出分屏" else "并排浏览",
                             tint = if (paired) c.accent else c.text) {
                             if (paired) b.single() else b.panel = Panel.Split
                         }
                     }
+                    if (sideAddress) CollapseSidebar(b, drawer)
                     ChromeAction(Tabler.Dots, "浏览工具") { b.panel = Panel.Tools }
+                }
+                if (sideAddress) {
+                    Spacer(Modifier.height(8.dp))
+                    SidebarAddress(b)
                 }
                 if (!short && look.essentials && (page.url.isNotEmpty() || !look.shortcuts) && b.workspace.essentials.isNotEmpty()) {
                     Spacer(Modifier.height(if (dense) 6.dp else 12.dp))
@@ -149,6 +157,18 @@ fun Sidebar(b: Browser, rail: Boolean, drawer: Boolean = false) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CollapseSidebar(b: Browser, drawer: Boolean) {
+    val icon = when {
+        drawer -> Tabler.X
+        b.look.right -> Tabler.LayoutSidebarRightCollapse
+        else -> Tabler.LayoutSidebarLeftCollapse
+    }
+    ChromeAction(icon, if (drawer) "关闭侧栏" else "折叠侧栏") {
+        if (drawer) b.panel = Panel.None else b.look.collapsed = true
     }
 }
 

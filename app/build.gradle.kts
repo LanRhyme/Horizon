@@ -30,8 +30,8 @@ android {
         applicationId = "top.lanrhyme.horizon"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.6.3"
+        versionCode = 11
+        versionName = "0.6.4"
         buildConfigField("String", "FXA_CLIENT_ID", "\"$fxaClient\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

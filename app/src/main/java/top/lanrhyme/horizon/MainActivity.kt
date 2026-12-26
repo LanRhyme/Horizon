@@ -203,6 +203,7 @@ private fun BrowserScreen(b: Browser) {
         LaunchedEffect(wide) { if (!wide) b.single() }
         val chrome = !b.compact && !t.fullscreen
         val sidebar = wide && chrome
+        val sideAddress = chrome && useSidebarAddress(usable.value, maxHeight.value)
         val rail = look.collapsed
         val expanded = minOf(look.width.dp, (maxWidth - left - right) * .35f)
         val sideInset = if (look.right == (direction == LayoutDirection.Ltr)) right else left
@@ -241,7 +242,7 @@ private fun BrowserScreen(b: Browser) {
         bar.targetState = showBar
         // Keep the glass alive until the field has slid completely offscreen.
         val blurAddress = controls && (floating || flat) && (bar.currentState || bar.targetState)
-        PanelHost(b, wide, overlay, blurAddress) { glass ->
+        PanelHost(b, wide, overlay, blurAddress, expanded.takeIf { sideAddress }) { glass ->
             val layer = if (glass == null) Modifier else Modifier.hazeSource(glass)
             RevoGlassHost(layer.fillMaxSize(), background = {
                 if (backdrop) Landscape(look.scene, Modifier.fillMaxSize())
@@ -250,7 +251,7 @@ private fun BrowserScreen(b: Browser) {
                     @Composable
                     fun Dock() {
                         if (sidebar || (!instant && transition.currentState > 0.dp)) {
-                            SidebarSlot(b, width, expanded, bars.only(sideEdge + WindowInsetsSides.Vertical), bg)
+                            SidebarSlot(b, width, expanded, bars.only(sideEdge + WindowInsetsSides.Vertical), bg, sideAddress)
                         }
                     }
                     if (!look.right) Dock()
@@ -266,7 +267,7 @@ private fun BrowserScreen(b: Browser) {
                         Column(Modifier.fillMaxSize().windowInsetsPadding(contentSafe).padding(
                             start = if (look.right) outer else 0.dp, end = if (look.right) 0.dp else outer,
                             top = outer, bottom = outer)) {
-                            if (sidebar) TabletBar(b)
+                            if (sidebar && !sideAddress) TabletBar(b)
                             if (phone && !home && !bottom) AddressField(b, Modifier.fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 9.dp).switchOnSwipe(b, gesture), raised = true)
                             if (t.reading && !t.fullscreen) ReaderControls(b.reader)
@@ -303,7 +304,8 @@ private fun BrowserScreen(b: Browser) {
 }
 
 @Composable
-private fun SidebarSlot(b: Browser, width: State<Dp>, expanded: Dp, insets: WindowInsets, background: Brush) {
+private fun SidebarSlot(b: Browser, width: State<Dp>, expanded: Dp, insets: WindowInsets, background: Brush,
+                        sideAddress: Boolean) {
     val right = b.look.right
     val anchor = if (right) Alignment.End else Alignment.Start
     Box(Modifier.fillMaxHeight().clipToBounds().layout { measurable, constraints ->
@@ -317,7 +319,7 @@ private fun SidebarSlot(b: Browser, width: State<Dp>, expanded: Dp, insets: Wind
         SwapContent(b.look.collapsed, Modifier.fillMaxSize().windowInsetsPadding(insets)) { rail ->
             Box(Modifier.fillMaxSize().wrapContentWidth(anchor, unbounded = true)
                 .width(if (rail) 62.dp else expanded)) {
-                Sidebar(b, rail)
+                Sidebar(b, rail, sideAddress = sideAddress)
             }
         }
     }
