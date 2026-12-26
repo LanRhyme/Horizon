@@ -254,6 +254,19 @@ class Browser(private val app: Application) : AndroidViewModel(app) {
         message("已关闭 ${others.size} 个标签")
     }
 
+    fun closePrivateTabs() {
+        val pages = workspace.tabs.filter { it.privateMode }
+        if (pages.isEmpty()) return
+        panel = Panel.None
+        if (tab.privateMode) {
+            val ordinary = tabs.filterNot { it.privateMode }.maxByOrNull { it.lastUsed }
+            if (ordinary == null) newTab() else select(ordinary)
+        }
+        workspace.tabs.removeAll(pages.toSet())
+        pages.forEach(::release)
+        workspace.save()
+    }
+
     fun undoClose() {
         closed.firstOrNull()?.let(::restoreClosed)
     }

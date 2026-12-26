@@ -112,7 +112,7 @@ fun Sidebar(b: Browser, rail: Boolean, drawer: Boolean = false) {
                 Spacer(Modifier.height(if (dense) 4.dp else 12.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { SpacePicker(b, false) }
-                    if (b.closed.isNotEmpty()) ChromeAction(Icons.Rounded.Restore, "重新打开关闭的标签页", size = 36.dp) { b.undoClose() }
+                    if (!page.privateMode && b.closed.isNotEmpty()) ChromeAction(Icons.Rounded.Restore, "重新打开关闭的标签页", size = 36.dp) { b.undoClose() }
                     TabCount(tabs.size) { b.panel = Panel.TabManager }
                 }
             }
@@ -251,6 +251,7 @@ private fun TabGroup(b: Browser, pages: List<Tab>, rail: Boolean, modifier: Modi
             if (pages.firstOrNull()?.pinned == true) Modifier else Modifier.fillMaxHeight(), state = state) { page, held ->
             val c = RevoTheme.colors
             val current = page === b.tab
+            val caption = if (page.privateMode && !b.tab.privateMode && b.look.hidePrivate) "隐私浏览" else page.caption
             val shape = RevoTheme.corners.smoothShape(13.dp)
             val fill by animateColorAsState(when {
                 held -> lerp(c.panelHi, c.accent, .32f)
@@ -281,7 +282,7 @@ private fun TabGroup(b: Browser, pages: List<Tab>, rail: Boolean, modifier: Modi
                     }
                     .then(if (current) Modifier.glassBorder(shape) else Modifier)
                     .revoHover(shape = shape).clickable(source, LocalIndication.current) { b.select(page) }
-                    .semantics { selected = current; contentDescription = page.caption },
+                    .semantics { selected = current; contentDescription = caption },
                     verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.width(44.dp).fillMaxHeight(), Alignment.Center) {
                         if (page.sleeping) {
@@ -290,7 +291,7 @@ private fun TabGroup(b: Browser, pages: List<Tab>, rail: Boolean, modifier: Modi
                         else SiteMark(page.url, if (dense) 18.dp else 21.dp, privateMode = page.privateMode)
                     }
                     if (!rail) {
-                        Text(page.caption, Modifier.weight(1f), color = if (current) c.text else c.text.copy(.84f),
+                        Text(caption, Modifier.weight(1f), color = if (current) c.text else c.text.copy(.84f),
                             fontSize = 14.sp, fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (page.pinned || (current && page.url.isNotEmpty())) ChromeAction(

@@ -10,7 +10,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.text.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -21,10 +20,8 @@ import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
-import org.mozilla.geckoview.GeckoSession
 import top.reverienook.revo.ui.*
 
 @Composable
@@ -337,32 +334,4 @@ fun Tool(icon: ImageVector, name: String, action: () -> Unit) {
     RevoListItem(name, Modifier.clip(RevoTheme.current.smoothCardShape).revoHover().clickable(onClick = action),
         leadingContent = { Icon(icon, null, tint = RevoTheme.colors.accent) },
         trailingContent = { Icon(Icons.Rounded.ChevronRight, null, tint = RevoTheme.colors.subText) })
-}
-
-@Composable
-fun FindBar(b: Browser) {
-    val finder = b.tab.session?.finder
-    var query by remember { mutableStateOf("") }
-    var count by remember { mutableStateOf("") }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    DisposableEffect(finder) { onDispose { finder?.clear() } }
-    fun find(back: Boolean) {
-        if (query.isBlank()) {
-            count = ""
-            finder?.clear()
-            return
-        }
-        val flags = if (back) GeckoSession.FINDER_FIND_BACKWARDS else GeckoSession.FINDER_FIND_FORWARD
-        finder?.find(query, flags)?.accept { if (it != null) count = "${it.current}/${it.total}" }
-    }
-    Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        RevoTextInput(query, { query = it; find(false) }, "页内查找", Modifier.weight(1f).focusRequester(focus),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { find(false) }))
-        Text(count, color = RevoTheme.colors.subText, fontSize = 12.sp)
-        Action(Icons.Rounded.ExpandLess, "上一个") { find(true) }
-        Action(Icons.Rounded.ExpandMore, "下一个") { find(false) }
-        Action(Icons.Rounded.Close, "关闭查找") { b.panel = Panel.None }
-    }
 }

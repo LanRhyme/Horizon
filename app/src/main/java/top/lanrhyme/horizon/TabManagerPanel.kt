@@ -49,6 +49,8 @@ fun MemorySettings(b: Browser) {
 fun TabManagerPanel(b: Browser) {
     val page = b.tab
     val others = b.closeOthersCount
+    val privateCount = b.workspace.tabs.count { it.privateMode }
+    var clearPrivate by remember { mutableStateOf(false) }
     var confirm by remember(page) { mutableStateOf(false) }
     val c = RevoTheme.colors
     RevoSettingsScrollContainer(backgroundColor = c.bg, horizontalAlignment = Alignment.Start,
@@ -70,9 +72,19 @@ fun TabManagerPanel(b: Browser) {
                     badge = others.toString(), icon = { Icon(Icons.Rounded.LayersClear, null) })
             }
         }
+        if (privateCount > 0) RevoSettingGroup("隐私浏览 · 所有空间") {
+            item {
+                RevoSettingNavigation("关闭全部隐私标签", { clearPrivate = true }, badge = privateCount.toString(),
+                    icon = { Icon(Icons.Rounded.VisibilityOff, null) })
+            }
+        }
         MemorySettings(b)
         if (!page.privateMode) RecentlyClosed(b)
     }
+    if (clearPrivate) RevoConfirmDialog("关闭全部隐私标签？",
+        "这会关闭所有空间中的 $privateCount 个隐私标签，包括已固定的隐私标签，关闭后无法恢复。",
+        "全部关闭", "取消", { clearPrivate = false; b.closePrivateTabs() },
+        { clearPrivate = false }, isDestructive = true)
     if (confirm) {
         val detail = if (page.privateMode) "关闭的隐私标签无法恢复。"
             else "最近关闭最多保留 10 个网址，未提交的编辑内容会丢失。"
