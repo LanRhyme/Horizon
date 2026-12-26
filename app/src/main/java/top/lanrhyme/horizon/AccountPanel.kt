@@ -3,8 +3,6 @@ package top.lanrhyme.horizon
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -75,7 +73,7 @@ fun AccountPanel(b: Browser) {
     var selected by remember { mutableIntStateOf(0) }
     if (login != null) {
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Lock, null, tint = c.accent, modifier = Modifier.size(18.dp))
+            Icon(Tabler.Lock, null, tint = c.accent, modifier = Modifier.size(18.dp))
             Text("accounts.firefox.com", color = c.text, modifier = Modifier.weight(1f).padding(start = 8.dp))
             RevoTextButton(s::cancelLogin) { Text("取消登录") }
         }
@@ -89,7 +87,7 @@ fun AccountPanel(b: Browser) {
     if (!s.connected || s.needsLogin) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Spacer(Modifier.height(12.dp))
-            Icon(Icons.Rounded.Devices, null, Modifier.size(52.dp), tint = c.accent)
+            Icon(Tabler.Devices, null, Modifier.size(52.dp), tint = c.accent)
             Text(if (s.needsLogin) "重新连接 Firefox" else "在设备间继续浏览",
                 fontSize = 23.sp, fontWeight = FontWeight.Bold, color = c.text)
             Text("登录 Mozilla 账户后，Horizon 会合并并同步本机和其他设备的书签、历史记录、登录密码及普通标签页。隐私标签不会上传。",
@@ -106,8 +104,8 @@ fun AccountPanel(b: Browser) {
                 s.syncing -> "正在同步…"
                 s.lastSync > 0 -> "上次同步 " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(s.lastSync))
                 else -> "等待首次同步"
-            }, leadingContent = { Icon(Icons.Rounded.AccountCircle, null, tint = c.accent) },
-            trailingContent = { Action(Icons.Rounded.Sync, "立即同步", !s.syncing) { s.syncNow() } })
+            }, leadingContent = { Icon(Tabler.UserCircle, null, tint = c.accent) },
+            trailingContent = { Action(Tabler.Refresh, "立即同步", !s.syncing) { s.syncNow() } })
         RevoTabRow(listOf("同步设置", "其他设备"), selected, { selected = it })
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (selected == 0) {

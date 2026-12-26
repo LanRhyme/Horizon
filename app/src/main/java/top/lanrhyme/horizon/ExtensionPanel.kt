@@ -6,8 +6,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.text.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -64,7 +62,7 @@ fun ExtensionPanel(b: Browser) {
         0 -> if (a.installed.isEmpty()) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 45.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(15.dp)) {
-                Icon(Icons.Rounded.Extension, null, Modifier.size(52.dp), tint = c.accent)
+                Icon(Tabler.Puzzle, null, Modifier.size(52.dp), tint = c.accent)
                 Text("还没有安装扩展", color = c.text, fontSize = 18.sp, fontWeight = FontWeight.Medium)
                 RevoButton({ a.section = 1; a.search() }, enabled = !a.busy) { Text("浏览 Firefox 扩展") }
             }
@@ -109,7 +107,7 @@ fun ExtensionPanel(b: Browser) {
                 RevoTextInput(a.query, { a.query = it }, "在 Mozilla 扩展目录中搜索", Modifier.weight(1f),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { a.search() }))
-                Action(Icons.Rounded.Search, "搜索扩展") { a.search() }
+                Action(Tabler.Search, "搜索扩展") { a.search() }
             }
             if (a.results.isEmpty() && !a.searching && a.status == null) Section("没有找到可用的 Android 扩展")
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 10.dp)) {

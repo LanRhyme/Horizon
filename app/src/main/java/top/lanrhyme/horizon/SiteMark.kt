@@ -8,8 +8,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -71,7 +69,7 @@ private val brands = mapOf(
 fun SiteMark(url: String, size: Dp, tile: Boolean = false, privateMode: Boolean = false, favorite: Boolean = false) {
     val color = RevoTheme.colors
     if (privateMode) {
-        Icon(Icons.Rounded.VisibilityOff, "隐私标签", Modifier.size(size), tint = color.accent)
+        Icon(Tabler.EyeOff, "隐私标签", Modifier.size(size), tint = color.accent)
         return
     }
     if (url.isBlank()) return HorizonMark(size)

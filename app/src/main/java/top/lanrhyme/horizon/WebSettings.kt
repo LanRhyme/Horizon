@@ -7,8 +7,6 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,7 +31,7 @@ internal fun DefaultBrowser(b: Browser) {
         } else chooser
         runCatching { role.launch(intent) }.onFailure { b.message("请在系统的默认应用设置中选择浏览器") }
     }, summary = if (selected) "已设为 Horizon" else "在系统中选择默认浏览器",
-        icon = { Icon(Icons.Outlined.Language, null) })
+        icon = { Icon(Tabler.World, null) })
 }
 
 @Composable

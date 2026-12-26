@@ -69,7 +69,6 @@ dependencies {
     implementation("io.github.reverienook:revo-ui:0.1.1")
     implementation("dev.chrisbanes.haze:haze:1.7.2")
     implementation("androidx.compose.material3:material3:1.4.0")
-    implementation("androidx.compose.material:material-icons-extended-android:1.7.8")
     implementation("org.mozilla.geckoview:geckoview-omni:157.0.20261005135250")
     val components = "157.0"
     readerArchive("org.mozilla.components:feature-readerview:$components@aar")

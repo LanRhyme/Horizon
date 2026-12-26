@@ -5,9 +5,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -17,15 +14,15 @@ import androidx.compose.ui.unit.*
 import top.reverienook.revo.ui.*
 
 private enum class Category(val label: String, val symbol: ImageVector) {
-    Home("外观与首页", Icons.Outlined.Palette),
-    Style("色彩与动效", Icons.Outlined.AutoAwesome),
-    Search("搜索与建议", Icons.Outlined.Search),
-    Web("网页与性能", Icons.Outlined.Language),
-    Tabs("侧栏与标签页", Icons.Outlined.VerticalSplit),
-    Favorites("常用网站", Icons.Outlined.GridView),
-    Safety("隐私与安全", Icons.Outlined.Shield),
-    Passwords("登录信息和密码", Icons.Outlined.Lock),
-    Keys("键盘快捷键", Icons.Outlined.Keyboard)
+    Home("外观与首页", Tabler.Palette),
+    Style("色彩与动效", Tabler.Sparkles),
+    Search("搜索与建议", Tabler.Search),
+    Web("网页与性能", Tabler.World),
+    Tabs("侧栏与标签页", Tabler.LayoutSidebar),
+    Favorites("常用网站", Tabler.LayoutGrid),
+    Safety("隐私与安全", Tabler.Shield),
+    Passwords("登录信息和密码", Tabler.Lock),
+    Keys("键盘快捷键", Tabler.Keyboard)
 }
 
 @Composable
@@ -49,11 +46,11 @@ fun BrowserSettings(b: Browser, wide: Boolean, customize: Boolean) {
                 item {
                     RevoSettingNavigation("Firefox 账户", { b.panel = Panel.Account },
                         summary = b.sync.email.ifBlank { "登录并管理同步内容" },
-                        icon = { Icon(Icons.Outlined.AccountCircle, null) })
+                        icon = { Icon(Tabler.UserCircle, null) })
                 }
                 item {
                     RevoSettingNavigation("扩展管理", { b.panel = Panel.Extensions },
-                        badge = b.addons.installed.size.toString(), icon = { Icon(Icons.Outlined.Extension, null) })
+                        badge = b.addons.installed.size.toString(), icon = { Icon(Tabler.Puzzle, null) })
                 }
             }
             RevoSettingGroup("浏览器") {
@@ -74,7 +71,7 @@ fun BrowserSettings(b: Browser, wide: Boolean, customize: Boolean) {
         SwapContent(category, Modifier.fillMaxSize(), Alignment.TopStart) { section ->
             Column {
                 RevoSettingHeader(section.label, navigationIcon = if (wide) null else {
-                    { ChromeAction(Icons.Rounded.ChevronLeft, "返回设置") { show = false } }
+                    { ChromeAction(Tabler.ChevronLeft, "返回设置") { show = false } }
                 })
                 Spacer(Modifier.height(6.dp))
                 when (section) {
@@ -189,7 +186,7 @@ fun EssentialsPanel(b: Browser) {
                     Alignment.Center) {
                     SiteMark(link.url, 26.dp)
                     Box(Modifier.align(Alignment.TopEnd)) {
-                        ChromeAction(Icons.Rounded.RemoveCircle, "移除 " + link.title, size = 26.dp,
+                        ChromeAction(Tabler.CircleMinus, "移除 " + link.title, size = 26.dp,
                             tint = c.subText) { w.updateEssentials(favorites - link) }
                     }
                 }
@@ -199,7 +196,7 @@ fun EssentialsPanel(b: Browser) {
         if (favorites.size < 8) LazyColumn {
             items(options, key = { it.url }) { link ->
                 val add = { w.updateEssentials(favorites + link); b.look.essentials = true }
-                LinkRow(link, add) { ChromeAction(Icons.Rounded.Add, "添加", tint = c.accent, click = add) }
+                LinkRow(link, add) { ChromeAction(Tabler.Plus, "添加", tint = c.accent, click = add) }
             }
         }
     }

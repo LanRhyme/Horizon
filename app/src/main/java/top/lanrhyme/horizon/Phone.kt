@@ -2,9 +2,6 @@ package top.lanrhyme.horizon
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -39,11 +36,11 @@ internal fun PhoneTabs(b: Browser) {
                     LaunchedEffect(Unit) { focus.requestFocus() }
                     RevoSearchBar(filter, { filter = it }, "筛选标签页", "清空", Modifier.weight(1f).focusRequester(focus),
                         onSearch = { visible.singleOrNull()?.let(b::select) })
-                    ChromeAction(Icons.Rounded.Close, "结束筛选", size = 44.dp) { filter = ""; finding = false }
+                    ChromeAction(Tabler.X, "结束筛选", size = 44.dp) { filter = ""; finding = false }
                 } else {
                     Box(Modifier.weight(1f)) { SpacePicker(b, false) }
-                    ChromeAction(Icons.Rounded.Search, "筛选标签页", size = 44.dp) { finding = true }
-                    ChromeAction(Icons.Rounded.Close, "关闭侧栏", size = 44.dp, click = b::dismissPanel)
+                    ChromeAction(Tabler.Search, "筛选标签页", size = 44.dp) { finding = true }
+                    ChromeAction(Tabler.X, "关闭侧栏", size = 44.dp, click = b::dismissPanel)
                 }
             }
             if (!short) {
@@ -55,9 +52,9 @@ internal fun PhoneTabs(b: Browser) {
                     RevoBadge(visible.size.toString(), dense = true)
                     Spacer(Modifier.weight(1f))
                     if (!b.tab.privateMode && b.closed.isNotEmpty()) {
-                        ChromeAction(Icons.Rounded.Restore, "恢复关闭的标签页", size = 44.dp, click = b::undoClose)
+                        ChromeAction(Tabler.Restore, "恢复关闭的标签页", size = 44.dp, click = b::undoClose)
                     }
-                    ChromeAction(Icons.Outlined.Layers, "标签管理", size = 44.dp) { b.panel = Panel.TabManager }
+                    ChromeAction(Tabler.Stack2, "标签管理", size = 44.dp) { b.panel = Panel.TabManager }
                 }
             }
             when {
@@ -79,12 +76,12 @@ internal fun PhoneTabs(b: Browser) {
             HorizontalDivider(color = c.hairline)
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 RevoButton({ b.newTab() }, Modifier.weight(1f)) {
-                    Icon(Icons.Rounded.Add, null, Modifier.size(19.dp))
+                    Icon(Tabler.Plus, null, Modifier.size(19.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("新建标签页", maxLines = 1)
                 }
-                ChromeAction(Icons.Outlined.VisibilityOff, "新建隐私标签页", size = 46.dp) { b.newTab(privateMode = true) }
-                ChromeAction(Icons.Rounded.MoreHoriz, "浏览工具", size = 46.dp) { b.panel = Panel.Tools }
+                ChromeAction(Tabler.EyeOff, "新建隐私标签页", size = 46.dp) { b.newTab(privateMode = true) }
+                ChromeAction(Tabler.Dots, "浏览工具", size = 46.dp) { b.panel = Panel.Tools }
             }
         }
     }

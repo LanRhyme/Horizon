@@ -1,15 +1,13 @@
 package top.lanrhyme.horizon
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,32 +33,33 @@ internal fun SpacePicker(b: Browser, rail: Boolean) {
     val tint = spaceColor(w.spaces.indexOf(space))
     val other = w.spaces.firstOrNull { it != space }
     Box {
-        if (rail) ChromeAction(Icons.Rounded.Layers, space.name, tint = tint) { menu = true }
+        if (rail) ChromeAction(Tabler.Stack2, space.name, tint = tint) { menu = true }
         else Row(Modifier.height(if (b.look.dense) 36.dp else 42.dp).clip(RevoTheme.current.smoothCardShape)
             .revoHover().clickable { menu = true }.padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Rounded.Layers, null, Modifier.size(17.dp), tint = tint)
+            Icon(Tabler.Stack2, null, Modifier.size(17.dp), tint = tint)
             Text(space.name, Modifier.weight(1f, false), color = c.text,
                 fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            RevoChevronIcon(menu)
+            val rotation by animateFloatAsState(if (menu) 180f else 0f, RevoTheme.motion.timing(160), label = "spaceMenu")
+            Icon(Tabler.ChevronDown, null, Modifier.size(16.dp).rotate(rotation), tint = c.icon)
         }
         RevoDropdownMenu(menu, { menu = false }, minWidth = 224.dp) {
             val counts = w.tabs.groupingBy { it.space }.eachCount()
             w.spaces.forEachIndexed { index, item ->
                 RevoDropdownMenuItem(item.name, { menu = false; b.switchSpace(item) },
-                    selected = item == space, leadingIcon = { Icon(Icons.Rounded.Layers, null, tint = spaceColor(index)) },
+                    selected = item == space, leadingIcon = { Icon(Tabler.Stack2, null, tint = spaceColor(index)) },
                     trailingIcon = { RevoBadge((counts[item] ?: 0).toString(), dense = true) })
             }
             HorizontalDivider(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), color = c.hairline)
             RevoDropdownMenuItem("新建空间", { menu = false; action = SpaceAction.Create },
-                leadingIcon = { Icon(Icons.Rounded.Add, null) })
+                leadingIcon = { Icon(Tabler.Plus, null) })
             RevoDropdownMenuItem("重命名空间", { menu = false; action = SpaceAction.Rename },
-                leadingIcon = { Icon(Icons.Outlined.Edit, null) })
+                leadingIcon = { Icon(Tabler.Pencil, null) })
             if (other != null) {
                 RevoDropdownMenuItem("移动当前标签到…", { menu = false; action = SpaceAction.Move },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, null) })
+                    leadingIcon = { Icon(Tabler.FolderSymlink, null) })
                 RevoDropdownMenuItem("删除此空间", { menu = false; action = SpaceAction.Delete },
-                    leadingIcon = { Icon(Icons.Outlined.Delete, null) }, isDestructive = true)
+                    leadingIcon = { Icon(Tabler.Trash, null) }, isDestructive = true)
             }
         }
     }
@@ -98,7 +97,7 @@ internal fun SpacePicker(b: Browser, rail: Boolean) {
                         b.tab.space = target
                         b.panel = Panel.None
                         w.save()
-                    }, leadingIcon = { Icon(Icons.Rounded.Layers, null, tint = spaceColor(index)) })
+                    }, leadingIcon = { Icon(Tabler.Stack2, null, tint = spaceColor(index)) })
                 }
             }
         }

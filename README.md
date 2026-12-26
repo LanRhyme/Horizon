@@ -83,6 +83,8 @@ Horizon 0.6.3 沿用 [Zen Browser](https://zen-browser.app/) 风格的竖向标�
 
 账户登录使用单独的 Gecko 会话，并在关闭时清理会话数据。应用只在该窗口处理受信任页面的 WebChannel 消息和匹配的 OAuth 回调，校验本次登录的 state。普通标签与外部 Intent 无法直接完成账户授权。
 
+0.6.3 在手机模拟器上检查了实色导航栏、Haze 搜索框、键盘输入和横屏布局。单元测试会检查所有内置 Tabler 图标的矢量路径。
+
 0.6.2 在手机模拟器上检查了竖屏和横屏的悬浮地址栏、搜索建议、网页表单及键盘避让，并在手势和三键导航下验证了网页固定按钮与页尾链接的点击。
 
 0.6.1 在模拟器上检查了悬浮搜索框、底部导航、窄屏滚动和深浅色界面。0.6.0 在模拟器上检查了手机竖屏、横屏和小屏布局，验证了键盘避让、标签筛选和横滑切换、慢加载及停止后重新加载、平板侧栏折叠与展开。
@@ -94,6 +96,8 @@ Horizon 0.6.3 沿用 [Zen Browser](https://zen-browser.app/) 风格的竖向标�
 ## 代码与许可
 
 `Browser.kt` 负责浏览会话，`Storage.kt` 管理空间和标签。`Toolbar.kt` 实现手机和平板导航，`Sidebar.kt` 和 `Pages.kt` 实现侧栏和并排浏览，`BrowserLook.kt` 保存外观偏好，`Landscape.kt` 绘制首页背景。`FirefoxSync.kt` 与 `LoginSession.kt` 管理账户，`Library.kt` 和 `Passwords.kt` 连接同步存储。`Addons.kt` 和 `ExtensionPanel.kt` 管理 GeckoView 扩展及其界面。
+
+浏览器操作图标来自 [Tabler Icons 3.62.0](https://www.npmjs.com/package/@tabler/icons/v/3.62.0)，采用 [MIT 许可](app/src/main/assets/licenses/tabler-icons.txt)。项目仅打包引用到的矢量图标。更新图标时，解压官方 npm 包后运行 `node tools/update-tabler.mjs <解压后的 package 目录>`。构建 Android 应用无需安装 Node.js。
 
 常用网站的部分图标由 [Simple Icons 13.21.0](https://github.com/simple-icons/simple-icons/tree/13.21.0) 转换为 Android 矢量资源。图标库采用 CC0-1.0，相关商标归各自权利人所有。
 

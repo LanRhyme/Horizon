@@ -3,8 +3,6 @@ package top.lanrhyme.horizon
 import androidx.core.content.edit
 import android.net.Uri
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -113,8 +111,8 @@ class Reader(private val browser: Browser) : WebExtension.MessageDelegate, WebEx
 @Composable
 fun ReaderControls(reader: Reader) {
     Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Action(Icons.Rounded.TextDecrease, "缩小文字", reader.size > 1) { reader.changeSize(-1) }
+        Action(Tabler.TextDecrease, "缩小文字", reader.size > 1) { reader.changeSize(-1) }
         RevoSegmentedBar(listOf("白纸", "暖色", "夜间"), reader.scheme, reader::color, Modifier.weight(1f))
-        Action(Icons.Rounded.TextIncrease, "放大文字", reader.size < 9) { reader.changeSize(1) }
+        Action(Tabler.TextIncrease, "放大文字", reader.size < 9) { reader.changeSize(1) }
     }
 }

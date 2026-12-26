@@ -2,8 +2,6 @@ package top.lanrhyme.horizon
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -32,11 +30,11 @@ fun MemorySettings(b: Browser) {
         item {
             RevoSettingDropdown("自动休眠", sleepLabels, sleepDelays.indexOf(b.sleepMinutes),
                 { b.setSleepDelay(sleepDelays[it]) }, summary = "闲置后释放内存，保留固定、隐私和分屏标签",
-                icon = { Icon(Icons.Rounded.Bedtime, null) })
+                icon = { Icon(Tabler.Moon, null) })
         }
         item {
             RevoSettingItem("释放内存", summary = summary,
-                icon = { Icon(Icons.Rounded.Memory, null) },
+                icon = { Icon(Tabler.Cpu, null) },
                 trailing = { RevoTextButton({ confirm = true }, enabled = canSleep) { Text("立即休眠") } })
         }
     }
@@ -64,18 +62,18 @@ fun TabManagerPanel(b: Browser) {
         RevoSettingGroup("当前空间 · ${page.space.name}") {
             if (page.url.webUrl().isNotBlank() && !page.url.isAccountFlow()) item {
                 RevoSettingNavigation("复制当前标签页", b::duplicateTab,
-                    icon = { Icon(Icons.Rounded.ContentCopy, null) })
+                    icon = { Icon(Tabler.Copy, null) })
             }
             item {
                 RevoSettingNavigation("关闭其他标签页", { confirm = true }, enabled = others > 0,
                     summary = if (page.privateMode) "仅关闭未固定的隐私标签" else "仅关闭未固定的普通标签",
-                    badge = others.toString(), icon = { Icon(Icons.Rounded.LayersClear, null) })
+                    badge = others.toString(), icon = { Icon(Tabler.StackX, null) })
             }
         }
         if (privateCount > 0) RevoSettingGroup("隐私浏览 · 所有空间") {
             item {
                 RevoSettingNavigation("关闭全部隐私标签", { clearPrivate = true }, badge = privateCount.toString(),
-                    icon = { Icon(Icons.Rounded.VisibilityOff, null) })
+                    icon = { Icon(Tabler.EyeOff, null) })
             }
         }
         MemorySettings(b)
@@ -110,14 +108,14 @@ private fun RecentlyClosed(b: Browser) {
     RevoSettingGroup("最近关闭") {
         if (entries.isEmpty()) item {
             RevoSettingItem("暂无关闭的普通网页", summary = "本次浏览中关闭的网页会显示在这里",
-                icon = { Icon(Icons.Rounded.History, null) })
+                icon = { Icon(Tabler.History, null) })
         }
         entries.forEachIndexed { index, entry ->
             val (link, space) = entry
             item(index) {
                 LinkRow(link, { b.restoreClosed(entry) }) {
                     if (space != b.tab.space) RevoBadge(space.name, Modifier.widthIn(max = 86.dp), dense = true)
-                    ChromeAction(Icons.Rounded.Restore, "恢复此标签") { b.restoreClosed(entry) }
+                    ChromeAction(Tabler.Restore, "恢复此标签") { b.restoreClosed(entry) }
                 }
             }
         }

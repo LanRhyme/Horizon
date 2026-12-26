@@ -6,8 +6,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -31,7 +29,7 @@ fun PasswordPanel(passwords: Passwords) {
     LazyColumn {
         items(entries, key = { it.guid }) { entry ->
             RevoListItem(entry.origin, supportingText = entry.username.ifBlank { "未设置用户名" },
-                trailingContent = { Action(Icons.Rounded.DeleteOutline, "删除") { delete = entry } })
+                trailingContent = { Action(Tabler.Trash, "删除") { delete = entry } })
         }
     }
     delete?.let {

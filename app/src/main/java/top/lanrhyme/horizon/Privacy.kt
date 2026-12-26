@@ -5,8 +5,6 @@ import android.content.ClipboardManager
 import android.content.Intent
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -63,26 +61,26 @@ fun LinkActions(b: Browser, link: Link) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(14.dp)) {
             Text(link.url, Modifier.padding(10.dp), maxLines = 3, overflow = TextOverflow.Ellipsis,
                 color = RevoTheme.colors.subText)
-            Tool(Icons.Rounded.Add, "在新标签页打开") {
+            Tool(Tabler.Plus, "在新标签页打开") {
                 close()
                 b.newTab(privateMode = b.tab.privateMode)
                 b.navigate(link.url)
             }
-            Tool(Icons.Rounded.Layers, "在后台标签中打开") {
+            Tool(Tabler.Stack2, "在后台标签中打开") {
                 close()
                 b.openInBackground(link)
             }
-            Tool(Icons.Rounded.VisibilityOff, "在隐私标签中打开") {
+            Tool(Tabler.EyeOff, "在隐私标签中打开") {
                 close()
                 b.newTab(privateMode = true)
                 b.navigate(link.url)
             }
-            Tool(Icons.Rounded.BookmarkBorder, "添加书签") { close(); b.library.bookmarks.update(link) }
-            Tool(Icons.Rounded.ContentCopy, "复制链接") {
+            Tool(Tabler.Bookmark, "添加书签") { close(); b.library.bookmarks.update(link) }
+            Tool(Tabler.Copy, "复制链接") {
                 b.copyLink(link.url)
                 close()
             }
-            Tool(Icons.Rounded.Share, "分享链接") {
+            Tool(Tabler.Share2, "分享链接") {
                 context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND)
                     .setType("text/plain").putExtra(Intent.EXTRA_TEXT, link.url), null))
                 close()

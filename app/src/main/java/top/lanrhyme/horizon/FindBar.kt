@@ -3,8 +3,6 @@ package top.lanrhyme.horizon
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -60,7 +58,7 @@ fun FindBar(b: Browser) {
             keyboardActions = KeyboardActions(onSearch = { find() }))
         Text(count, Modifier.padding(horizontal = 4.dp), color = RevoTheme.colors.subText, fontSize = 12.sp)
         Box {
-            ChromeAction(Icons.Rounded.Tune, "查找选项", tint = if (criteria == 0) RevoTheme.colors.text else RevoTheme.colors.accent) {
+            ChromeAction(Tabler.AdjustmentsHorizontal, "查找选项", tint = if (criteria == 0) RevoTheme.colors.text else RevoTheme.colors.accent) {
                 menu = true
             }
             RevoDropdownMenu(menu, { menu = false }) {
@@ -70,8 +68,8 @@ fun FindBar(b: Browser) {
                 }
             }
         }
-        ChromeAction(Icons.Rounded.ExpandLess, "上一个", query.isNotEmpty()) { find(true) }
-        ChromeAction(Icons.Rounded.ExpandMore, "下一个", query.isNotEmpty()) { find() }
-        ChromeAction(Icons.Rounded.Close, "关闭查找") { b.panel = Panel.None }
+        ChromeAction(Tabler.ChevronUp, "上一个", query.isNotEmpty()) { find(true) }
+        ChromeAction(Tabler.ChevronDown, "下一个", query.isNotEmpty()) { find() }
+        ChromeAction(Tabler.X, "关闭查找") { b.panel = Panel.None }
     }
 }

@@ -8,10 +8,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -64,25 +60,25 @@ fun Sidebar(b: Browser, rail: Boolean, drawer: Boolean = false) {
         Column(Modifier.fillMaxSize().padding(horizontal = if (rail) 8.dp else 12.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
             if (rail) {
-                ChromeAction(Icons.Rounded.VerticalSplit, "展开侧栏") { look.collapsed = false }
-                if (!tiny) ChromeAction(Icons.Rounded.Search, "搜索或输入网址") { b.panel = Panel.Search }
+                ChromeAction(if (look.right) Tabler.LayoutSidebarRightExpand else Tabler.LayoutSidebarLeftExpand, "展开侧栏") { look.collapsed = false }
+                if (!tiny) ChromeAction(Tabler.Search, "搜索或输入网址") { b.panel = Panel.Search }
                 if (!tiny) SpacePicker(b, true)
             } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween) {
-                    ChromeAction(if (drawer) Icons.Rounded.Close else Icons.Rounded.VerticalSplit,
+                    ChromeAction(if (drawer) Tabler.X else if (look.right) Tabler.LayoutSidebarRightCollapse else Tabler.LayoutSidebarLeftCollapse,
                         if (drawer) "关闭侧栏" else "折叠侧栏") {
                         if (drawer) b.panel = Panel.None else look.collapsed = true
                     }
                     Spacer(Modifier.weight(1f))
                     if (!drawer && page.url.isNotEmpty()) {
                         val paired = b.split != null
-                        ChromeAction(Icons.Outlined.ViewWeek, if (paired) "退出分屏" else "并排浏览",
+                        ChromeAction(Tabler.LayoutColumns, if (paired) "退出分屏" else "并排浏览",
                             tint = if (paired) c.accent else c.text) {
                             if (paired) b.single() else b.panel = Panel.Split
                         }
                     }
-                    ChromeAction(Icons.Rounded.MoreHoriz, "浏览工具") { b.panel = Panel.Tools }
+                    ChromeAction(Tabler.Dots, "浏览工具") { b.panel = Panel.Tools }
                 }
                 if (!short && look.essentials && (page.url.isNotEmpty() || !look.shortcuts) && b.workspace.essentials.isNotEmpty()) {
                     Spacer(Modifier.height(if (dense) 6.dp else 12.dp))
@@ -105,7 +101,7 @@ fun Sidebar(b: Browser, rail: Boolean, drawer: Boolean = false) {
                 Spacer(Modifier.height(if (dense) 4.dp else 12.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { SpacePicker(b, false) }
-                    if (!page.privateMode && b.closed.isNotEmpty()) ChromeAction(Icons.Rounded.Restore, "重新打开关闭的标签页", size = 36.dp) { b.undoClose() }
+                    if (!page.privateMode && b.closed.isNotEmpty()) ChromeAction(Tabler.Restore, "重新打开关闭的标签页", size = 36.dp) { b.undoClose() }
                     TabCount(tabs.size) { b.panel = Panel.TabManager }
                 }
             }
@@ -114,28 +110,28 @@ fun Sidebar(b: Browser, rail: Boolean, drawer: Boolean = false) {
             }
             HorizontalDivider(Modifier.padding(horizontal = 6.dp, vertical = if (dense) 3.dp else 8.dp), color = c.hairline)
             if (rail) {
-                ChromeAction(Icons.Rounded.Add, "新建标签页", tint = c.accent) { b.newTab() }
+                ChromeAction(Tabler.Plus, "新建标签页", tint = c.accent) { b.newTab() }
             } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).height(if (dense) 38.dp else 44.dp).clip(shape).revoHover(shape = shape)
                     .clickable { b.newTab() }.padding(start = 11.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(Icons.Rounded.Add, null, Modifier.size(21.dp), tint = c.icon)
+                    Icon(Tabler.Plus, null, Modifier.size(21.dp), tint = c.icon)
                     Text("新建标签页", color = c.text.copy(.78f), fontSize = 14.sp)
                 }
-                ChromeAction(Icons.Outlined.VisibilityOff, "新建隐私标签", tint = c.icon) { b.newTab(privateMode = true) }
+                ChromeAction(Tabler.EyeOff, "新建隐私标签", tint = c.icon) { b.newTab(privateMode = true) }
             }
             Box(Modifier.weight(1f)) { TabGroup(b, normal, rail, Modifier.fillMaxSize()) }
             if (rail) {
                 if (showFooter) {
-                    ChromeAction(Icons.Rounded.BookmarkBorder, "书签") { b.panel = Panel.Bookmarks }
-                    ChromeAction(Icons.Outlined.Extension, "扩展") { b.panel = Panel.Extensions }
+                    ChromeAction(Tabler.Bookmark, "书签") { b.panel = Panel.Bookmarks }
+                    ChromeAction(Tabler.Puzzle, "扩展") { b.panel = Panel.Extensions }
                 }
-                ChromeAction(Icons.Rounded.MoreHoriz, "浏览工具") { b.panel = Panel.Tools }
+                ChromeAction(Tabler.Dots, "浏览工具") { b.panel = Panel.Tools }
             } else {
                 if (showFooter) {
-                    FooterItem("书签", Icons.Rounded.BookmarkBorder, dense) { b.panel = Panel.Bookmarks }
-                    FooterItem("历史记录", Icons.Rounded.History, dense) { b.panel = Panel.History }
-                    FooterItem("扩展管理", Icons.Outlined.Extension, dense) { b.panel = Panel.Extensions }
+                    FooterItem("书签", Tabler.Bookmark, dense) { b.panel = Panel.Bookmarks }
+                    FooterItem("历史记录", Tabler.History, dense) { b.panel = Panel.History }
+                    FooterItem("扩展管理", Tabler.Puzzle, dense) { b.panel = Panel.Extensions }
                 }
                 if (!tiny) {
                     HorizontalDivider(Modifier.padding(6.dp), color = c.hairline)
@@ -147,8 +143,8 @@ fun Sidebar(b: Browser, rail: Boolean, drawer: Boolean = false) {
                             Text(b.sync.email.ifBlank { "Horizon" }, fontSize = if (b.sync.email.isBlank()) 17.sp else 13.sp,
                                 fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        if (!drawer) ChromeAction(Icons.Rounded.Fullscreen, "专注模式") { b.compact = true }
-                        ChromeAction(Icons.Outlined.Settings, "设置") { b.panel = Panel.Settings }
+                        if (!drawer) ChromeAction(Tabler.Maximize, "专注模式") { b.compact = true }
+                        ChromeAction(Tabler.Settings, "设置") { b.panel = Panel.Settings }
                     }
                 }
             }
@@ -240,7 +236,7 @@ internal fun TabGroup(b: Browser, pages: List<Tab>, rail: Boolean, modifier: Mod
                     verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.width(44.dp).fillMaxHeight(), Alignment.Center) {
                         if (page.sleeping) {
-                            Icon(Icons.Outlined.Bedtime, "休眠中", Modifier.size(18.dp), tint = c.icon)
+                            Icon(Tabler.Moon, "休眠中", Modifier.size(18.dp), tint = c.icon)
                         } else if (page.loading) RevoCircularProgressIndicator(modifier = Modifier.size(17.dp))
                         else SiteMark(page.url, if (dense) 18.dp else 21.dp, privateMode = page.privateMode)
                     }
@@ -257,9 +253,9 @@ internal fun TabGroup(b: Browser, pages: List<Tab>, rail: Boolean, modifier: Mod
                             }
                         }
                         if (page.pinned || (current && page.url.isNotEmpty())) ChromeAction(
-                            if (page.pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin, pinLabel,
+                            if (page.pinned) Tabler.PinFilled else Tabler.Pin, pinLabel,
                             size = if (mobile) 44.dp else 34.dp, tint = if (page.pinned) c.accent else c.icon) { b.pin(page) }
-                        if (!page.pinned) ChromeAction(Icons.Rounded.Close, "关闭标签", size = if (mobile) 44.dp else 34.dp, tint = c.icon) { b.close(page) }
+                        if (!page.pinned) ChromeAction(Tabler.X, "关闭标签", size = if (mobile) 44.dp else 34.dp, tint = c.icon) { b.close(page) }
                         Spacer(Modifier.width(4.dp))
                     }
                 }

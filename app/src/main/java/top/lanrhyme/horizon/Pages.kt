@@ -5,8 +5,6 @@ import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -28,7 +26,7 @@ fun SplitPicker(b: Browser) {
             action = { RevoButton({ b.newTab(privateMode = b.tab.privateMode) }) { Text("新建标签页") } })
     } else LazyColumn {
         items(choices, key = { it.id }) { page ->
-            LinkRow(page.link, { b.pairWith(page) }) { Icon(Icons.Rounded.VerticalSplit, null, tint = RevoTheme.colors.accent) }
+            LinkRow(page.link, { b.pairWith(page) }) { Icon(Tabler.LayoutColumns, null, tint = RevoTheme.colors.accent) }
         }
     }
 }
@@ -75,14 +73,14 @@ fun Pages(b: Browser, wide: Boolean, framed: Boolean, toolbarHeightPx: Int, tool
                                 SiteMark(page.url, 18.dp, privateMode = page.privateMode)
                                 Text(page.url.toUri().authority.orEmpty(), Modifier.weight(1f), fontSize = 13.sp,
                                     color = if (current) c.accent else c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                ChromeAction(Icons.Rounded.OpenInFull, "单独显示此页", size = 34.dp) { b.single(page) }
+                                ChromeAction(Tabler.ArrowsDiagonal, "单独显示此页", size = 34.dp) { b.single(page) }
                             }
                         }
                         Box(Modifier.fillMaxSize()) {
                             val session = page.session
                             when {
                                 page.error -> RevoEmptyState("无法加载网页", Modifier.align(Alignment.Center),
-                                    description = "请检查网址和网络连接", icon = { Icon(Icons.Rounded.CloudOff, null) },
+                                    description = "请检查网址和网络连接", icon = { Icon(Tabler.CloudOff, null) },
                                     action = { RevoButton({ b.select(page); b.reload() }) { Text("重新加载") } })
                                 session != null -> EmbeddedPage(session, overlay = true,
                                     toolbarHeightPx = toolbarHeightPx, toolbarHidden = toolbarHidden)

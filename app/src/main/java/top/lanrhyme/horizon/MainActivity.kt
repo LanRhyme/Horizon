@@ -25,9 +25,6 @@ import androidx.activity.*
 import androidx.activity.compose.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -283,7 +280,7 @@ private fun BrowserScreen(b: Browser) {
                                 if (b.compact && !t.fullscreen) {
                                     RevoGlassCard(Modifier.align(if (look.right) Alignment.CenterEnd else Alignment.CenterStart)
                                         .padding(horizontal = 4.dp), glass = RevoGlass.Bar, maxOffset = 0.dp) {
-                                        ChromeAction(if (look.right) Icons.Rounded.ChevronLeft else Icons.Rounded.ChevronRight,
+                                        ChromeAction(if (look.right) Tabler.ChevronLeft else Tabler.ChevronRight,
                                             "退出专注模式", size = 36.dp) { b.compact = false }
                                     }
                                 }

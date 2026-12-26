@@ -9,10 +9,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -48,7 +44,7 @@ fun DownloadsPanel(b: Browser) {
     if (items.isEmpty()) {
         RevoEmptyState("还没有下载", Modifier.fillMaxWidth().padding(vertical = 28.dp),
             description = "网页下载和导出的 PDF 会显示在这里。隐私下载结束后不保留记录。",
-            icon = { Icon(Icons.Rounded.Download, null) })
+            icon = { Icon(Tabler.Download, null) })
         return
     }
     val finished = items.filter { it.state != DownloadState.Running }
@@ -64,7 +60,7 @@ fun DownloadsPanel(b: Browser) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween) {
                     Section("最近下载 · ${finished.size}")
-                    Action(Icons.Rounded.DeleteSweep, "清空下载记录") { confirm = true }
+                    Action(Tabler.TrashX, "清空下载记录") { confirm = true }
                 }
             }
             items(finished, key = { it.id }) { task -> DownloadRow(manager, task) }
@@ -81,11 +77,11 @@ private fun DownloadRow(manager: Downloads, task: Download) {
     val busy = task.state == DownloadState.Running
     val saved = task.uri != null
     val icon = when {
-        busy -> Icons.Rounded.Download
-        !saved -> Icons.Rounded.ErrorOutline
-        task.mime == "application/pdf" -> Icons.Rounded.PictureAsPdf
-        task.mime.startsWith("image/") -> Icons.Rounded.Image
-        else -> Icons.AutoMirrored.Rounded.InsertDriveFile
+        busy -> Tabler.Download
+        !saved -> Tabler.AlertCircle
+        task.mime == "application/pdf" -> Tabler.FileTypePdf
+        task.mime.startsWith("image/") -> Tabler.Photo
+        else -> Tabler.File
     }
     val fraction = task.total?.takeIf { it > 0 }?.let { (task.bytes.toFloat() / it).coerceIn(0f, 1f) }
     val size = Formatter.formatShortFileSize(context, task.bytes)
@@ -106,10 +102,10 @@ private fun DownloadRow(manager: Downloads, task: Download) {
             Text(detail, color = c.subText, fontSize = 12.sp)
             if (busy) RevoLinearProgressIndicator(fraction, Modifier.height(6.dp))
         }
-        if (busy) Action(Icons.Rounded.Close, "取消下载") { manager.cancel(task) }
+        if (busy) Action(Tabler.X, "取消下载") { manager.cancel(task) }
         else {
-            if (saved) Action(Icons.AutoMirrored.Rounded.OpenInNew, "打开文件") { manager.open(task) }
-            Action(Icons.Rounded.DeleteOutline, "移除记录") { manager.remove(task) }
+            if (saved) Action(Tabler.ExternalLink, "打开文件") { manager.open(task) }
+            Action(Tabler.Trash, "移除记录") { manager.remove(task) }
         }
     }
 }

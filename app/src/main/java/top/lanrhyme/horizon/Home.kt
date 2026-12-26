@@ -3,9 +3,6 @@ package top.lanrhyme.horizon
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -94,7 +91,7 @@ fun Home(b: Browser, wide: Boolean, bottomInset: Dp) {
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(gap)) {
             if (privateMode) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(max = 380.dp)) {
-                    Icon(Icons.Outlined.VisibilityOff, null, Modifier.size(42.dp), tint = ink)
+                    Icon(Tabler.EyeOff, null, Modifier.size(42.dp), tint = ink)
                     Text("隐私浏览", Modifier.padding(vertical = 12.dp), color = ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                     Text("隐私标签不会写入历史记录，也不会同步到其他设备。", color = ink.copy(.80f),
                         textAlign = TextAlign.Center, fontSize = 15.sp, lineHeight = 22.sp)
@@ -106,7 +103,7 @@ fun Home(b: Browser, wide: Boolean, bottomInset: Dp) {
                 RevoGlassCard(Modifier.widthIn(max = 490.dp).fillMaxWidth(), shape = CircleShape, glass = RevoGlass.Bar, maxOffset = 0.dp) {
                     Row(Modifier.fillMaxWidth().height(50.dp).clickable { b.panel = Panel.Search }.padding(horizontal = 18.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Search, null, tint = c.icon)
+                        Icon(Tabler.Search, null, tint = c.icon)
                         Text("搜索或输入网址", color = c.text)
                     }
                 }
@@ -144,7 +141,7 @@ fun Home(b: Browser, wide: Boolean, bottomInset: Dp) {
                                         Text(page.url.toUri().host.orEmpty().removePrefix("www."), color = c.subText,
                                             fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
-                                    Icon(Icons.Rounded.ArrowOutward, "切换标签页", Modifier.size(18.dp), tint = c.icon)
+                                    Icon(Tabler.ArrowUpRight, "切换标签页", Modifier.size(18.dp), tint = c.icon)
                                 }
                             }
                         }
@@ -178,12 +175,12 @@ private fun PrivacySummary(b: Browser) {
     RevoGlassCard(Modifier.fillMaxWidth(), shape = RevoTheme.corners.smoothShape(17.dp), glass = RevoGlass.Bar, maxOffset = 0.dp) {
         Row(Modifier.fillMaxWidth().clickable { b.panel = Panel.Privacy }.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(Icons.Outlined.Shield, null, Modifier.size(26.dp), tint = c.text)
+            Icon(Tabler.Shield, null, Modifier.size(26.dp), tint = c.text)
             if (b.tracking) RevoAnimatedNumber(count, color = c.text,
                 style = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 25.sp, fontFeatureSettings = "tnum"))
             Text(if (b.tracking) "本次拦截的跟踪请求" else "跟踪保护已关闭，轻点可更改设置",
                 Modifier.weight(1f), color = c.text, fontSize = 14.sp, lineHeight = 20.sp)
-            Icon(Icons.Rounded.ChevronRight, null, Modifier.size(19.dp), tint = c.icon)
+            Icon(Tabler.ChevronRight, null, Modifier.size(19.dp), tint = c.icon)
         }
     }
 }
