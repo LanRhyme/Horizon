@@ -29,6 +29,7 @@ class FirefoxSync(private val app: HorizonApp) : AccountObserver, SyncStatusObse
     private val tabs = RemoteTabsStorage(app, LocalErrors)
     private val publishing = Mutex()
     private var latestWrite: Job? = null
+    private var published: List<SyncTab>? = null
     val engines = mapOf(SyncEngine.Bookmarks to "书签", SyncEngine.History to "历史记录", SyncEngine.Tabs to "打开的标签页",
         SyncEngine.Passwords to "登录信息和密码")
     private val startup: Job
@@ -61,7 +62,7 @@ class FirefoxSync(private val app: HorizonApp) : AccountObserver, SyncStatusObse
     private var attempt = 0
     private var loginTask: Job? = null
 
-    val workspace = Workspace(app, this)
+    val workspace = Workspace(app, this, scope)
 
     init {
         GlobalSyncableStoreProvider.configureStore(SyncEngine.Bookmarks to lazy { library.saved })
@@ -104,7 +105,19 @@ class FirefoxSync(private val app: HorizonApp) : AccountObserver, SyncStatusObse
         val snapshot = pages.filter { !it.privateMode && !it.url.isAccountFlow() && it.url.webUrl().isNotBlank() }.map {
             SyncTab(listOf(TabEntry(it.link.title, it.url, null)), 0, it.lastUsed, false)
         }
-        latestWrite = run("无法更新本机标签") { publishing.withLock { tabs.store(snapshot) } }
+        if (published == snapshot) return
+        published = snapshot
+        latestWrite = run("无法更新本机标签") {
+            publishing.withLock {
+                if (published !== snapshot) return@withLock
+                try {
+                    tabs.store(snapshot)
+                } catch (error: Exception) {
+                    if (published === snapshot) published = null
+                    throw error
+                }
+            }
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -169,6 +182,8 @@ class FirefoxSync(private val app: HorizonApp) : AccountObserver, SyncStatusObse
         busy = true
         run("登录未完成，请重新登录") {
             try {
+                workspace.flush()
+                if (published == null) publish(workspace.tabs)
                 latestWrite?.join()
                 manager.finishAuthentication(data)
                 accountChanged()
@@ -179,12 +194,16 @@ class FirefoxSync(private val app: HorizonApp) : AccountObserver, SyncStatusObse
 
     fun logout() = run("退出失败，请重试") {
         manager.logout()
+        // Signing out can wipe the local sync store even when the visible tabs haven't changed.
+        published = null
         accountChanged()
         error = null
     }
 
     fun syncNow() = run("无法启动同步，请检查网络") {
         error = null
+        workspace.flush()
+        if (published == null) publish(workspace.tabs)
         latestWrite?.join()
         manager.syncNow(SyncReason.User)
         refreshDevices()

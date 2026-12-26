@@ -7,7 +7,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.activity.*
 import androidx.activity.compose.*
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -42,13 +41,16 @@ class MainActivity : ComponentActivity() {
                 controller.isAppearanceLightStatusBars = !dark
                 controller.isAppearanceLightNavigationBars = !dark
             }
-            val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*"), browser::saveDownload)
-            val pending = browser.download
-            LaunchedEffect(pending) { pending?.let { save.launch(it.first) } }
+            DownloadPicker(browser.downloads)
             RevoTheme(RevoStyle(dark = dark, accent = browser.look.scene.seed, blurEnabled = browser.look.glass)) {
                 BrowserScreen(browser)
             }
         }
+    }
+
+    override fun onStop() {
+        browser.workspace.flush()
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {
