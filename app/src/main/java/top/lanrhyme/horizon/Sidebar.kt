@@ -246,7 +246,7 @@ private fun TabGroup(b: Browser, pages: List<Tab>, rail: Boolean, modifier: Modi
         }
     }
     var opened by remember(space, rail, b.tab.id) { mutableStateOf<Pair<String, RevoSwipeSide>?>(null) }
-    Box(modifier.revoEdgeEntrance({ true }, replayKey = space, edge = RevoEdge.Start, distance = 8.dp, initialScale = 1f)) {
+    Box(modifier) {
         RevoReorderable(pages, { it.id }, { from, to -> b.move(pages, from, to) },
             if (pages.firstOrNull()?.pinned == true) Modifier else Modifier.fillMaxHeight(), state = state) { page, held ->
             val c = RevoTheme.colors
@@ -259,10 +259,10 @@ private fun TabGroup(b: Browser, pages: List<Tab>, rail: Boolean, modifier: Modi
                 current -> if (RevoTheme.current.dark) lerp(c.panelHi, c.accent, .17f) else Color.White.copy(.88f)
                 else -> Color.Transparent
             }, motion.colorSpec(), label = "tab")
-            val highlight by animateFloatAsState(if (current) 1f else 0f, motion.springSoft, label = "selected")
+            val highlight by animateFloatAsState(if (current) 1f else 0f, motion.timing(180), label = "selected")
             val source = remember { MutableInteractionSource() }
             val pressed by source.collectIsPressedAsState()
-            val scale by animateFloatAsState(if (pressed && !held) .978f else 1f, motion.springSnap, label = "tabPress")
+            val scale by animateFloatAsState(if (pressed && !held) .978f else 1f, motion.timing(if (pressed) 80 else 140), label = "tabPress")
             val pinLabel = if (page.pinned) "取消固定" else "固定"
             val side = opened?.takeIf { it.first == page.id }?.second ?: RevoSwipeSide.Closed
             RevoSwipeAction(side, { opened = if (it == RevoSwipeSide.Closed) null else page.id to it },

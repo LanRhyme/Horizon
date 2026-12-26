@@ -7,7 +7,10 @@ import android.view.WindowManager
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.animation.core.snap
 import androidx.compose.ui.draw.clipToBounds
 import org.mozilla.geckoview.GeckoSession
@@ -25,10 +28,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import top.reverienook.revo.ui.*
 
@@ -56,17 +56,7 @@ class MainActivity : ComponentActivity() {
             }
             val look = browser.look
             val page = browser.tab
-            val fullscreen = page.fullscreen || (browser.compact && look.immersive)
             val protect = (look.hidePrivate && page.privateMode) || browser.sync.login != null || browser.panel == Panel.Passwords
-            val scene = page.url.isEmpty() && look.wallpaper
-            LaunchedEffect(fullscreen, dark, scene) {
-                val controller = WindowCompat.getInsetsController(window, window.decorView)
-                controller.isAppearanceLightStatusBars = !dark && !fullscreen
-                controller.isAppearanceLightNavigationBars = !dark && !scene && !fullscreen
-                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                if (fullscreen) controller.hide(WindowInsetsCompat.Type.systemBars())
-                else controller.show(WindowInsetsCompat.Type.systemBars())
-            }
             DisposableEffect(protect) {
                 if (protect) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 onDispose { if (protect) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
@@ -152,6 +142,19 @@ fun Action(icon: ImageVector, label: String, enabled: Boolean = true, click: () 
 }
 
 @Composable
+private fun SystemBars(dark: Boolean, fullscreen: Boolean, wallpaperBehindNavigation: Boolean) {
+    val window = LocalActivity.current?.window ?: return
+    LaunchedEffect(window, fullscreen, dark, wallpaperBehindNavigation) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.isAppearanceLightStatusBars = !dark && !fullscreen
+        controller.isAppearanceLightNavigationBars = !dark && !wallpaperBehindNavigation && !fullscreen
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (fullscreen) controller.hide(WindowInsetsCompat.Type.systemBars())
+        else controller.show(WindowInsetsCompat.Type.systemBars())
+    }
+}
+
+@Composable
 private fun BrowserScreen(b: Browser) {
     val t = b.tab
     val c = RevoTheme.colors
@@ -175,61 +178,93 @@ private fun BrowserScreen(b: Browser) {
     val backdrop = home && look.wallpaper
     val base = lerp(c.bg, look.scene.seed, if (style.dark) .18f else .23f)
     val bg = remember(c, base) { Brush.verticalGradient(listOf(base, lerp(c.bg, c.accent, .052f), base)) }
+    val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.waterfall)
+    val horizontal = bars.only(WindowInsetsSides.Horizontal)
+    val padding = horizontal.asPaddingValues()
+    val direction = LocalLayoutDirection.current
 
-    // The background stays at window size. Only the interactive surface tracks system bars and IME.
-    RevoGlassHost(Modifier.fillMaxSize().background(bg), background = {
-        if (backdrop) Landscape(look.scene, Modifier.fillMaxSize())
-    }) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(bg)) {
+        val left = padding.calculateLeftPadding(direction)
+        val right = padding.calculateRightPadding(direction)
+        val wide = maxWidth - left - right >= 700.dp
+        SystemBars(style.dark, t.fullscreen || (b.compact && look.immersive), backdrop && (wide || b.compact))
+        LaunchedEffect(wide) { if (!wide) b.single() }
+        val chrome = !b.compact && !t.fullscreen
+        val sidebar = wide && chrome
+        val rail = look.collapsed
+        val expanded = minOf(look.width.dp, (maxWidth - left - right) * .35f)
+        val sideInset = if (look.right == (direction == LayoutDirection.Ltr)) right else left
+        val target = if (!sidebar) 0.dp else sideInset + if (rail) 62.dp else expanded
+        val transition = updateTransition(target, label = "sidebar")
+        val instant = !wide || t.fullscreen
+        val width = transition.animateDp(
+            transitionSpec = { if (instant) snap() else style.motion.timing(235) },
+            label = "width"
+        ) { it }
+        val viewport = maxWidth - minOf(transition.currentState, target)
+        val bottom = !wide && look.bottomAddress
+        val address = chrome && !home && (!wide || rail)
         val safe = when {
             t.fullscreen -> WindowInsets.ime
-            overlay -> WindowInsets.systemBars.union(WindowInsets.displayCutout)
+            home || overlay -> bars
             else -> WindowInsets.safeDrawing
         }
-        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(safe)) {
-            val wide = maxWidth >= 700.dp
-            LaunchedEffect(wide) { if (!wide) b.single() }
-            val rail = look.collapsed
-            val chrome = !b.compact && !t.fullscreen
-            val sidebar = wide && chrome
-            val side = if (rail) 62.dp else minOf(look.width.dp, maxWidth * .35f)
-            val gutter = if (sidebar) 9.dp else 0.dp
-            val sideWidth by animateDpAsState(
-                if (sidebar) side + gutter else 0.dp,
-                // A live GeckoView should only reflow once when switching layouts.
-                animationSpec = if (home) style.motion.popupSpring() else snap(), label = "sidebarWidth")
-            val bottom = !wide && look.bottomAddress
-            val address = chrome && !home && (!wide || rail)
+        val outer = if (sidebar) 9.dp else 0.dp
+        val contentSides = if (look.right) WindowInsetsSides.Start else WindowInsetsSides.End
+        val contentInsets = if (sidebar) safe.only(contentSides + WindowInsetsSides.Vertical) else safe
+        val sideEdge = if (look.right) WindowInsetsSides.End else WindowInsetsSides.Start
+
+        RevoGlassHost(Modifier.fillMaxSize(), background = {
+            if (backdrop) Landscape(look.scene, Modifier.fillMaxSize())
+        }) {
             Row(Modifier.fillMaxSize()) {
-                if (!look.right && sideWidth > 0.dp) SidebarSlot(b, sideWidth, side, rail, base, backdrop)
-                Column(Modifier.weight(1f).fillMaxHeight().padding(
-                    start = gutter, end = gutter,
-                    top = gutter, bottom = gutter)) {
-                    if (address && !bottom) AddressBar(b, wide)
-                    if (t.reading && !t.fullscreen) ReaderControls(b.reader)
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
-                        if (home) Home(b, wide) else Pages(b, wide, sidebar)
-                        if (b.compact && !t.fullscreen) {
-                            RevoGlassCard(Modifier.align(if (look.right) Alignment.CenterEnd else Alignment.CenterStart)
-                                .padding(horizontal = 4.dp), maxOffset = 0.dp) {
-                                ChromeAction(if (look.right) Icons.Rounded.ChevronLeft else Icons.Rounded.ChevronRight,
-                                    "退出专注模式", size = 36.dp) { b.compact = false }
-                            }
-                        }
-                    }
-                    if (b.panel == Panel.Find) FindBar(b)
-                    else if (!wide && chrome) {
-                        if (address && bottom) AddressBar(b, false)
-                        if (backdrop) {
-                            RevoGlassCard(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                                .widthIn(max = 420.dp).align(Alignment.CenterHorizontally),
-                                shape = CircleShape, maxOffset = 0.dp) { PhoneBar(b, true) }
-                        } else PhoneBar(b, home)
+                @Composable
+                fun Dock() {
+                    if (sidebar || (!instant && transition.currentState > 0.dp)) {
+                        SidebarSlot(b, width, expanded, bars.only(sideEdge + WindowInsetsSides.Vertical), bg)
                     }
                 }
-                if (look.right && sideWidth > 0.dp) SidebarSlot(b, sideWidth, side, rail, base, backdrop)
+                if (!look.right) Dock()
+                // Clip the wider of the old and new web viewports during the slide. Only
+                // resize Gecko once, rather than forcing a web layout on every frame.
+                val anchor = if (look.right) Alignment.Start else Alignment.End
+                val pageWidth = if (home || instant) Modifier.fillMaxWidth()
+                    else Modifier.wrapContentWidth(anchor, unbounded = true).width(viewport)
+                Column(Modifier.weight(1f).fillMaxHeight().clipToBounds().then(pageWidth)) {
+                    val contentSafe = if (!wide && chrome && b.panel != Panel.Find) {
+                        contentInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                    } else contentInsets
+                    Column(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(contentSafe).padding(
+                        start = if (look.right) outer else 0.dp, end = if (look.right) 0.dp else outer,
+                        top = outer, bottom = outer)) {
+                        if (address && !bottom) AddressBar(b, wide)
+                        if (t.reading && !t.fullscreen) ReaderControls(b.reader)
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            if (home) Home(b, wide) else Pages(b, wide, sidebar)
+                            if (b.compact && !t.fullscreen) {
+                                RevoGlassCard(Modifier.align(if (look.right) Alignment.CenterEnd else Alignment.CenterStart)
+                                    .padding(horizontal = 4.dp), maxOffset = 0.dp) {
+                                    ChromeAction(if (look.right) Icons.Rounded.ChevronLeft else Icons.Rounded.ChevronRight,
+                                        "退出专注模式", size = 36.dp) { b.compact = false }
+                                }
+                            }
+                        }
+                        if (b.panel == Panel.Find) FindBar(b)
+                    }
+                    if (!wide && chrome && b.panel != Panel.Find) {
+                        Column(Modifier.fillMaxWidth().background(c.bg).windowInsetsPadding(
+                            safe.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
+                            if (address && bottom) AddressBar(b, false)
+                            PhoneBar(b, home)
+                        }
+                    }
+                }
+                if (look.right) Dock()
             }
-            PanelHost(b, wide, overlay)
         }
+
+        // The scrim owns the whole window. Only the panel surface avoids bars and keyboard.
+        PanelHost(b, wide, overlay)
         WebDialog(b)
         PermissionDialogs(b.permissions)
         b.pressedLink?.let { LinkActions(b, it) }
@@ -238,16 +273,20 @@ private fun BrowserScreen(b: Browser) {
 }
 
 @Composable
-private fun SidebarSlot(b: Browser, width: Dp, target: Dp, rail: Boolean, base: Color, backdrop: Boolean) {
-    val shape = RevoTheme.corners.smoothShape(22.dp)
+private fun SidebarSlot(b: Browser, width: State<Dp>, expanded: Dp, insets: WindowInsets, background: Brush) {
     val right = b.look.right
-    // Clip a full-size sidebar while it slides in so icon hit areas and tab text never get squeezed.
-    Box(Modifier.width(width).fillMaxHeight().clipToBounds()
-        .wrapContentWidth(if (right) Alignment.Start else Alignment.End, unbounded = true)
-        .padding(start = if (right) 0.dp else 9.dp, end = if (right) 9.dp else 0.dp, top = 9.dp, bottom = 9.dp)
-        .width(target).clip(shape)
-        .background(base.copy(alpha = if (backdrop) .90f else .38f)).glassBorder(shape)) {
-        Sidebar(b, rail)
+    val anchor = if (right) Alignment.End else Alignment.Start
+    Box(Modifier.fillMaxHeight().clipToBounds().layout { measurable, constraints ->
+        val pixels = width.value.roundToPx().coerceIn(0, constraints.maxWidth)
+        val child = measurable.measure(constraints.copy(minWidth = pixels, maxWidth = pixels))
+        layout(pixels, child.height) { child.placeRelative(0, 0) }
+    }.background(background).windowInsetsPadding(insets)) {
+        SwapContent(b.look.collapsed, Modifier.fillMaxSize()) { rail ->
+            Box(Modifier.fillMaxSize().wrapContentWidth(anchor, unbounded = true)
+                .width(if (rail) 62.dp else expanded)) {
+                Sidebar(b, rail)
+            }
+        }
     }
 }
 

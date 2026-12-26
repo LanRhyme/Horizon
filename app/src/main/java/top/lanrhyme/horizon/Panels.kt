@@ -3,7 +3,11 @@ package top.lanrhyme.horizon
 import androidx.core.net.toUri
 import android.content.Intent
 import androidx.compose.foundation.*
-import androidx.compose.animation.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.input.pointer.pointerInput
@@ -26,32 +30,77 @@ import top.reverienook.revo.ui.*
 
 @Composable
 fun PanelHost(b: Browser, wide: Boolean, visible: Boolean) {
-    var last by remember { mutableStateOf(Panel.None) }
-    val panel = if (visible) b.panel else last
+    val target = b.panel.takeIf { visible }
     val motion = RevoTheme.motion
-    if (visible) SideEffect { last = panel }
-    AnimatedVisibility(visible, enter = fadeIn(motion.colorSpec()), exit = fadeOut(motion.exitTween(125))) {
+    val scrim = RevoTheme.colors.scrim
+    var shown by remember { mutableStateOf<Panel?>(null) }
+    val progress = remember { Animatable(0f) }
+    val darkness by animateFloatAsState(
+        when (target) {
+            null -> 0f
+            Panel.Tools -> .26f
+            else -> .40f
+        }, motion.timing(if (visible) 180 else 135, leaving = !visible), label = "backdrop")
+
+    // Keep just one panel alive. A tool opening settings must not flash the page
+    // between surfaces, or mount an embedded GeckoSession in two places at once.
+    LaunchedEffect(target, motion) {
+        val before = shown
+        val sameLibrary = before.isLibrary && target.isLibrary
+        if (before != null && before != target && !sameLibrary) {
+            progress.animateTo(0f, motion.timing(if (visible) 75 else 135, leaving = true))
+        }
+        shown = target
+        if (target != null) {
+            val duration = when {
+                before != null -> 155
+                target == Panel.Tabs -> 245
+                else -> 205
+            }
+            progress.animateTo(1f, motion.timing(duration))
+        }
+    }
+    if (!visible && shown == null && darkness == 0f) return
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.matchParentSize().drawBehind { drawRect(scrim.copy(alpha = darkness)) }
+            .clickable(interactionSource = null, indication = null) { if (visible) b.dismissPanel() })
+        val panel = shown ?: return@Box
+        val right = b.look.right
         val drawer = panel == Panel.Tabs
-        val tools = panel == Panel.Tools
+        val search = panel == Panel.Search
+        val tools = wide && panel == Panel.Tools
         val pivot = when {
-            tools && wide -> TransformOrigin(if (b.look.right) 1f else 0f, 0f)
-            panel == Panel.Search -> TransformOrigin(.5f, 0f)
+            tools -> TransformOrigin(if (right) 1f else 0f, 0f)
+            search -> TransformOrigin(.5f, 0f)
             else -> TransformOrigin.Center
         }
-        val effect = when {
-            drawer -> {
-                val sign = if (b.look.right) 1 else -1
-                Modifier.animateEnterExit(slideInHorizontally(motion.popupSpring()) { it * sign },
-                    slideOutHorizontally(motion.exitTween()) { it * sign })
+        val transform = Modifier.graphicsLayer {
+            val amount = progress.value
+            val remaining = 1f - amount
+            transformOrigin = pivot
+            if (drawer) {
+                translationX = (size.width + 8.dp.toPx()) * remaining * (if (right) 1 else -1)
+            } else {
+                alpha = amount
+                translationY = when {
+                    search -> -8.dp.toPx()
+                    !wide -> 28.dp.toPx()
+                    tools -> 0f
+                    else -> 10.dp.toPx()
+                } * remaining
+                val zoom = if (tools) .04f else if (wide) .016f else 0f
+                scaleX = 1f - zoom * remaining
+                scaleY = scaleX
             }
-            !wide && panel != Panel.Search -> Modifier.animateEnterExit(
-                slideInVertically(motion.popupSpring()) { it / 4 }, slideOutVertically(motion.exitTween()) { it / 6 })
-            else -> Modifier.animateEnterExit(scaleIn(motion.popupSpring(), .95f, pivot),
-                scaleOut(motion.exitTween(), .97f, pivot))
         }
-        Panels(b, wide, panel, effect)
+        Panels(b, wide, panel, transform)
+        if (target != panel) Box(Modifier.matchParentSize().pointerInput(Unit) {
+            awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
+        })
     }
 }
+
+private val Panel?.isLibrary get() = this == Panel.History || this == Panel.Bookmarks
 
 @Composable
 private fun Panels(b: Browser, wide: Boolean, panel: Panel, modifier: Modifier) {
@@ -90,22 +139,26 @@ private fun Panels(b: Browser, wide: Boolean, panel: Panel, modifier: Modifier) 
         wide -> Alignment.Center
         else -> Alignment.BottomCenter
     }
-    BoxWithConstraints(Modifier.fillMaxSize().imePadding(), align) {
-        Box(Modifier.matchParentSize().background(c.scrim.copy(alpha = if (tools) .20f else .37f))
-            .clickable(interactionSource = null, indication = null, onClick = b::dismissPanel))
+    val shape = RevoSmoothCornerShape(RevoTheme.corners.dialog)
+    val color = if (drawer) androidx.compose.ui.graphics.lerp(c.bg, b.look.scene.seed, .12f) else c.bg
+    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), align) {
         val gap = if (wide) 18.dp else 6.dp
         val surface = when {
-            search -> Modifier.padding(top = if (maxHeight > 560.dp) maxHeight * .13f else 4.dp)
-                .heightIn(max = 475.dp)
+            search -> Modifier.heightIn(max = 475.dp)
             tools -> Modifier.heightIn(max = 650.dp)
             panel == Panel.Site || panel == Panel.Split -> Modifier.heightIn(max = 540.dp)
             drawer -> Modifier.fillMaxHeight()
             else -> Modifier.heightIn(max = if (settings) 790.dp else 760.dp).fillMaxHeight(if (wide) .9f else .98f)
         }
-        Column(Modifier.padding(if (drawer) 4.dp else gap).then(modifier)
+        // Keep the search field anchored while the keyboard animates, including
+        // when the remaining height crosses the desktop/phone layout threshold.
+        val top = if (search) (maxHeight - 240.dp).coerceIn(0.dp, if (wide) 44.dp else 12.dp) else 0.dp
+        Column(Modifier.padding(top = top).padding(if (drawer) 4.dp else gap).then(modifier)
             .semantics { paneTitle = if (search) "搜索" else if (drawer) "标签侧栏" else title }
             .widthIn(max = width).fillMaxWidth().then(surface)
-            .revoDialogSurface(containerColor = if (drawer) androidx.compose.ui.graphics.lerp(c.bg, b.look.scene.seed, .12f) else c.bg)
+            // revoDialogSurface includes an entrance animation. Use its shape and
+            // border here so the host alone owns the transform, including on reversal.
+            .shadow(18.dp, shape, clip = false).clip(shape).background(color).glassBorder(shape)
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
             .padding(if (drawer) 0.dp else if (wide) 18.dp else 12.dp)) {
             if (!search && !drawer) {
@@ -127,7 +180,7 @@ private fun Panels(b: Browser, wide: Boolean, panel: Panel, modifier: Modifier) 
                 Panel.Account -> AccountPanel(b)
                 Panel.Search -> Search(b)
                 Panel.Tabs -> Sidebar(b, rail = false, drawer = true)
-                Panel.History, Panel.Bookmarks -> LibraryPanel(b)
+                Panel.History, Panel.Bookmarks -> LibraryPanel(b, panel == Panel.History)
                 Panel.Settings, Panel.Customize -> BrowserSettings(b, wide, panel == Panel.Customize)
                 Panel.Essentials -> EssentialsPanel(b)
                 else -> Tools(b, wide)
@@ -208,8 +261,7 @@ private fun Search(b: Browser) {
 private fun Link.matches(q: String) = title.contains(q, true) || url.contains(q, true)
 
 @Composable
-private fun LibraryPanel(b: Browser) {
-    val history = b.panel == Panel.History
+private fun LibraryPanel(b: Browser, history: Boolean) {
     val shelf = if (history) b.library.history else b.library.bookmarks
     var query by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf(false) }

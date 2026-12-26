@@ -50,7 +50,6 @@ fun Home(b: Browser, wide: Boolean) {
         val sidebarSites = wide && !look.collapsed && look.essentials && !b.compact && maxHeight >= 560.dp
         val showSites = look.shortcuts && !shallow && !privateMode
         val showTime = look.clock && !shallow
-        val id = b.tab.id
         Column(Modifier.align(Alignment.Center).offset(y = if (shallow) 0.dp else -(maxHeight * .14f))
             .padding(horizontal = inset).widthIn(max = 584.dp).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally) {
@@ -61,9 +60,7 @@ fun Home(b: Browser, wide: Boolean) {
                 HomeClock(look, ink, clockWidth)
                 Spacer(Modifier.height(if (small) 24.dp else 32.dp))
             }
-            RevoGlassCard(Modifier.fillMaxWidth().revoEdgeEntrance({ true }, replayKey = id,
-                distance = 8.dp, initialScale = .987f), glass = RevoGlass.Dock, shape = CircleShape,
-                maxOffset = if (look.motion) 2.dp else 0.dp) {
+            RevoGlassCard(Modifier.fillMaxWidth(), glass = RevoGlass.Dock, shape = CircleShape, maxOffset = 0.dp) {
                 Row(Modifier.fillMaxWidth().height(if (small) 53.dp else 58.dp)
                     .revoHover(shape = CircleShape).clickable { b.panel = Panel.Search }
                     .padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -102,17 +99,17 @@ private fun Shortcuts(b: Browser, essential: List<Link>, ink: Color, small: Bool
         if (dark) Color.Black.copy(.5f) else Color.White.copy(.6f), blurRadius = 7f),
         fontSize = 12.sp, fontWeight = FontWeight.Medium)
     Spacer(Modifier.height(18.dp))
-    Row(Modifier.widthIn(max = (sites.size * 83).dp).fillMaxWidth()
-        .revoEdgeEntrance({ true }, delayMillis = 45, replayKey = b.tab.id, distance = 12.dp, initialScale = .98f),
-        Arrangement.Center) {
-        val shape = RevoTheme.corners.smoothShape(16.dp)
-        sites.forEach { item ->
-            key(item.url) {
-                Column(Modifier.weight(1f).siteAction(shape) { b.openSite(item) }.padding(vertical = 7.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    SiteMark(item.url, if (small) 42.dp else 46.dp, tile = true)
-                    Text(item.title, Modifier.padding(top = 7.dp, start = 2.dp, end = 2.dp), color = ink,
-                        style = textStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    SwapContent(sites, Modifier.fillMaxWidth()) { shortcuts ->
+        Row(Modifier.wrapContentWidth().widthIn(max = (shortcuts.size * 83).dp).fillMaxWidth(), Arrangement.Center) {
+            val shape = RevoTheme.corners.smoothShape(16.dp)
+            shortcuts.forEach { item ->
+                key(item.url) {
+                    Column(Modifier.weight(1f).siteAction(shape) { b.openSite(item) }.padding(vertical = 7.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        SiteMark(item.url, if (small) 42.dp else 46.dp, tile = true)
+                        Text(item.title, Modifier.padding(top = 7.dp, start = 2.dp, end = 2.dp), color = ink,
+                            style = textStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }

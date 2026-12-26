@@ -71,18 +71,18 @@ fun BrowserSettings(b: Browser, wide: Boolean, customize: Boolean) {
             }
         }
     }, detail = {
-        Column(Modifier.revoEdgeEntrance({ true }, edge = RevoEdge.End, replayKey = category, distance = 10.dp, initialScale = 1f)) {
-            RevoSettingHeader(category.label, navigationIcon = if (wide) null else {
-                { ChromeAction(Icons.Rounded.ChevronLeft, "返回设置") { show = false } }
-            })
-            Spacer(Modifier.height(6.dp))
-            key(category) {
-                when (category) {
+        SwapContent(category, Modifier.fillMaxSize(), Alignment.TopStart) { section ->
+            Column {
+                RevoSettingHeader(section.label, navigationIcon = if (wide) null else {
+                    { ChromeAction(Icons.Rounded.ChevronLeft, "返回设置") { show = false } }
+                })
+                Spacer(Modifier.height(6.dp))
+                when (section) {
                     Category.Favorites -> EssentialsPanel(b)
                     Category.Safety -> PrivacyPanel(b)
-                    Category.Passwords -> PasswordPanel(b.sync.passwords)
+                    Category.Passwords -> if (secure) PasswordPanel(b.sync.passwords)
                     else -> RevoSettingsScrollContainer(backgroundColor = c.bg) {
-                        when (category) {
+                        when (section) {
                             Category.Home -> Appearance(b)
                             Category.Style -> StyleSettings(b.look)
                             Category.Web -> WebSettings(b)

@@ -40,8 +40,7 @@ internal fun SpacePicker(b: Browser, rail: Boolean) {
             .revoHover().clickable { menu = true }.padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Rounded.Layers, null, Modifier.size(17.dp), tint = tint)
-            Text(space.name, Modifier.weight(1f, false).revoEdgeEntrance({ true }, replayKey = space.id,
-                edge = RevoEdge.Start, distance = 6.dp, initialScale = 1f), color = c.text,
+            Text(space.name, Modifier.weight(1f, false), color = c.text,
                 fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             RevoChevronIcon(menu)
         }
