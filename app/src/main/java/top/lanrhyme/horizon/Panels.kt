@@ -1,7 +1,6 @@
 package top.lanrhyme.horizon
 
 import androidx.core.net.toUri
-import android.content.Intent
 import androidx.compose.foundation.*
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -15,6 +14,7 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,7 +22,6 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -131,7 +130,7 @@ private fun Panels(b: Browser, wide: Boolean, panel: Panel, modifier: Modifier, 
         Panel.Essentials -> "常用网站"
         Panel.History, Panel.Bookmarks -> "资料库"
         Panel.Settings, Panel.Customize -> "设置"
-        else -> "浏览工具"
+        else -> if (b.tab.url.isEmpty()) "浏览工具" else "页面菜单"
     }
     val width = when {
         settings -> 960.dp
@@ -151,7 +150,7 @@ private fun Panels(b: Browser, wide: Boolean, panel: Panel, modifier: Modifier, 
     val shape = RevoSmoothCornerShape(RevoTheme.corners.dialog)
     val color = if (drawer) androidx.compose.ui.graphics.lerp(c.bg, b.look.scene.seed, .12f) else c.bg
     val fill = if (glass != null && panel.frosted) {
-        val alpha = if (b.tab.url.isNotEmpty()) .82f else if (drawer) .72f else .65f
+        val alpha = if (b.tab.url.isNotEmpty()) .95f else .92f
         val style = remember(color, c.bg, alpha) {
             HazeStyle(backgroundColor = c.bg, tint = HazeTint(color.copy(alpha = alpha)),
                 blurRadius = 30.dp, noiseFactor = .025f)
@@ -237,12 +236,9 @@ private fun ColumnScope.Search(b: Browser, compact: Boolean, bottom: Boolean) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             RevoSearchBar(query, { query = it }, "搜索或输入网址", "清空", Modifier.weight(1f).focusRequester(focus),
                 onSearch = { if (it.isNotBlank()) b.navigate(it) })
-            if (compact) Box {
+            if (compact || bottom) Box {
                 var menu by remember { mutableStateOf(false) }
-                RevoTextButton({ menu = true }) {
-                    Text(if (selected == Engine.DuckDuckGo) "Duck" else selected.label)
-                    RevoChevronIcon(menu)
-                }
+                ChromeAction(Icons.Outlined.Tune, "搜索引擎 · ${selected.label}", size = 42.dp) { menu = true }
                 RevoDropdownMenu(menu, { menu = false }) {
                     engines.forEach { engine ->
                         RevoDropdownMenuItem(engine.label, { menu = false; choose(engine) }, selected = engine == selected)
@@ -250,24 +246,25 @@ private fun ColumnScope.Search(b: Browser, compact: Boolean, bottom: Boolean) {
                     RevoDropdownMenuItem("搜索设置", { menu = false; b.panel = Panel.SearchSettings })
                 }
             }
-            if (query.isBlank()) ChromeAction(Icons.Rounded.Close, "关闭", click = b::dismissPanel)
+            if (bottom) {
+                Box(Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp)
+                    .clip(RevoTheme.current.smoothCardShape).clickable(onClick = b::dismissPanel), Alignment.Center) {
+                    Text("取消", color = RevoTheme.colors.accent, fontSize = 15.sp)
+                }
+            } else if (query.isBlank()) ChromeAction(Icons.Rounded.Close, "关闭", click = b::dismissPanel)
             else ChromeAction(Icons.Rounded.ArrowOutward, "访问", tint = RevoTheme.colors.accent) { b.navigate(query) }
         }
     }
-    @Composable fun Engines() {
+    if (!bottom) {
+        Field()
         if (!compact) {
-            if (!bottom) Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RevoSegmentedBar(engines.map { if (it == Engine.DuckDuckGo) "Duck" else it.label },
                     engines.indexOf(selected), { choose(engines[it]) }, Modifier.weight(1f))
                 ChromeAction(Icons.Outlined.Tune, "搜索设置", size = 38.dp) { b.panel = Panel.SearchSettings }
             }
-            if (bottom) Spacer(Modifier.height(10.dp))
         }
-    }
-    if (!bottom) {
-        Field()
-        Engines()
     }
     val q = query.trim()
     val matching = if (!options.tabs) emptyList() else b.tabs.asSequence()
@@ -299,10 +296,7 @@ private fun ColumnScope.Search(b: Browser, compact: Boolean, bottom: Boolean) {
         }
         items(suggestions) { link -> LinkRow(link, { b.navigate(link.url) }) }
     }
-    if (bottom) {
-        Engines()
-        Field()
-    }
+    if (bottom) Field()
 }
 
 private fun Link.matches(q: String) = title.contains(q, true) || url.contains(q, true)
@@ -360,17 +354,31 @@ private fun LibraryPanel(b: Browser, history: Boolean) {
 
 @Composable
 private fun Tools(b: Browser, wide: Boolean) {
-    val context = LocalContext.current
     val c = RevoTheme.colors
     val scroll = rememberScrollState()
     Box {
         Column(Modifier.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val page = b.tab
+            val web = page.url.isNotEmpty()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                RevoMenuItem("书签", { b.panel = Panel.Bookmarks }, Modifier.weight(1f), iconColor = c.accent) {
-                    Icon(Icons.Outlined.BookmarkBorder, null)
-                }
-                RevoMenuItem("历史", { b.panel = Panel.History }, Modifier.weight(1f), iconColor = c.accent) {
-                    Icon(Icons.Rounded.History, null)
+                if (web) {
+                    val saved = b.library.bookmarks.links.any { it.url == page.url }
+                    RevoMenuItem(if (saved) "已收藏" else "收藏", {
+                        b.library.bookmarks.update(page.link, saved)
+                        b.panel = Panel.None
+                    }, Modifier.weight(1f), iconColor = c.accent) {
+                        Icon(if (saved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder, null)
+                    }
+                    RevoMenuItem("查找", { b.panel = Panel.Find }, Modifier.weight(1f), iconColor = c.accent) {
+                        Icon(Icons.Rounded.Search, null)
+                    }
+                } else {
+                    RevoMenuItem("书签", { b.panel = Panel.Bookmarks }, Modifier.weight(1f), iconColor = c.accent) {
+                        Icon(Icons.Outlined.BookmarkBorder, null)
+                    }
+                    RevoMenuItem("历史", { b.panel = Panel.History }, Modifier.weight(1f), iconColor = c.accent) {
+                        Icon(Icons.Rounded.History, null)
+                    }
                 }
                 RevoMenuItem("扩展", { b.panel = Panel.Extensions }, Modifier.weight(1f), iconColor = c.accent) {
                     Icon(Icons.Outlined.Extension, null)
@@ -379,25 +387,28 @@ private fun Tools(b: Browser, wide: Boolean) {
                     Icon(Icons.Outlined.Settings, null)
                 }
             }
-            if (b.tab.url.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    RevoMenuItem(if (b.tab.pinned) "取消固定" else "固定",
-                        { b.pin(b.tab); b.panel = Panel.None }, Modifier.weight(1f)) { Icon(Icons.Outlined.PushPin, null) }
-                    RevoMenuItem("查找", { b.panel = Panel.Find }, Modifier.weight(1f)) { Icon(Icons.Rounded.Search, null) }
-                    RevoMenuItem("分享", {
-                        val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, b.tab.url)
-                        context.startActivity(Intent.createChooser(share, null))
+            if (web) RevoSettingGroup {
+                if (page.readerAvailable || page.reading) item {
+                    Tool(Icons.AutoMirrored.Outlined.Article, if (page.reading) "退出阅读模式" else "阅读模式") {
                         b.panel = Panel.None
-                    }, Modifier.weight(1f)) { Icon(Icons.Outlined.Share, null) }
-                    if (!b.tab.error && b.tab.progress == 100) {
-                        RevoMenuItem("存 PDF", { b.panel = Panel.None; b.exportPdf() }, Modifier.weight(1f)) {
-                            Icon(Icons.Outlined.PictureAsPdf, null)
-                        }
+                        b.reader.toggle()
                     }
+                }
+                item { Tool(Icons.Outlined.Shield, "网站信息与权限") { b.panel = Panel.Site } }
+                item { RevoSettingSwitch("桌面版网站", page.desktop, { b.desktop(); b.panel = Panel.None },
+                    icon = { Icon(Icons.Outlined.DesktopWindows, null, tint = c.accent) }) }
+                item { Tool(Icons.Outlined.ContentCopy, "复制网址") { b.copyLink(page.url); b.panel = Panel.None } }
+                if (!page.error && !page.loading) item {
+                    Tool(Icons.Outlined.PictureAsPdf, "另存为 PDF") { b.panel = Panel.None; b.exportPdf() }
                 }
             }
             RevoSettingGroup {
                 item { Tool(Icons.Outlined.Download, if (b.downloads.activeCount == 0) "下载" else "下载 · ${b.downloads.activeCount} 项进行中") { b.panel = Panel.Downloads } }
+                item { Tool(Icons.Rounded.Add, "新建标签页") { b.newTab(privateMode = page.privateMode) } }
+                if (web) item { Tool(Icons.Outlined.PushPin, if (page.pinned) "取消固定" else "固定标签页") {
+                    b.pin(page)
+                    b.panel = Panel.None
+                } }
                 item { Tool(Icons.Outlined.Layers, "标签管理") { b.panel = Panel.TabManager } }
                 if (wide && b.tab.url.isNotEmpty()) item {
                     Tool(Icons.Outlined.ViewWeek, if (b.split == null) "并排浏览" else "退出分屏") {
@@ -412,12 +423,6 @@ private fun Tools(b: Browser, wide: Boolean) {
                 }
                 item { Tool(Icons.Outlined.VisibilityOff, "新建隐私标签页") { b.newTab(privateMode = true) } }
                 if (!b.tab.privateMode && b.closed.isNotEmpty()) item { Tool(Icons.Rounded.Restore, "重新打开关闭的标签页") { b.undoClose() } }
-                if (b.tab.url.isNotEmpty()) {
-                    item { Tool(Icons.Outlined.ContentCopy, "复制网址") { b.copyLink(b.tab.url); b.panel = Panel.None } }
-                    item { Tool(Icons.Outlined.Shield, "网站信息与权限") { b.panel = Panel.Site } }
-                    item { RevoSettingSwitch("桌面版网站", b.tab.desktop, { b.desktop(); b.panel = Panel.None },
-                        icon = { Icon(Icons.Outlined.DesktopWindows, null, tint = c.accent) }) }
-                }
             }
             RevoSettingGroup {
                 item { Tool(Icons.Outlined.GridView, "管理常用网站") { b.panel = Panel.Essentials } }

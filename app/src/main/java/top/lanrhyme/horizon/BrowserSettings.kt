@@ -102,7 +102,7 @@ private fun Appearance(b: Browser) {
     val look = b.look
     RevoSettingGroup {
         item { RevoSettingSegment("主题", listOf("跟随系统", "浅色", "深色"), b.theme, b::appearance) }
-        item { RevoSettingSwitch("显示风景壁纸", look.wallpaper, { look.wallpaper = it }) }
+        item { RevoSettingSwitch("显示起始页壁纸", look.wallpaper, { look.wallpaper = it }) }
         item { RevoSettingSwitch("磨砂玻璃", look.glass, { look.glass = it }, enabled = RevoTheme.supportsBlur) }
     }
     RevoSettingGroup("新标签页") {
@@ -128,7 +128,10 @@ private fun Appearance(b: Browser) {
             item { RevoSettingSwitch("显示秒钟", look.showSeconds, { look.showSeconds = it }) }
             item { RevoSettingSwitch("显示日期", look.showDate, { look.showDate = it }) }
         }
-        item { RevoSettingSwitch("显示快捷访问", look.shortcuts, { look.shortcuts = it }) }
+        item { RevoSettingSwitch("显示常用网站", look.shortcuts, { look.shortcuts = it }) }
+        if (look.shortcuts) item { RevoSettingNavigation("管理常用网站", { b.panel = Panel.Essentials }) }
+        item { RevoSettingSwitch("显示继续浏览", look.showRecent, { look.showRecent = it }) }
+        item { RevoSettingSwitch("显示隐私报告", look.showReport, { look.showReport = it }) }
     }
 }
 

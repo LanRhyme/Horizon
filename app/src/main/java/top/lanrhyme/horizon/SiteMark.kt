@@ -68,7 +68,7 @@ private val brands = mapOf(
 )
 
 @Composable
-fun SiteMark(url: String, size: Dp, tile: Boolean = false, privateMode: Boolean = false) {
+fun SiteMark(url: String, size: Dp, tile: Boolean = false, privateMode: Boolean = false, favorite: Boolean = false) {
     val color = RevoTheme.colors
     if (privateMode) {
         Icon(Icons.Rounded.VisibilityOff, "隐私标签", Modifier.size(size), tint = color.accent)
@@ -79,12 +79,15 @@ fun SiteMark(url: String, size: Dp, tile: Boolean = false, privateMode: Boolean 
     val brand = remember(host) { brands.entries.find { host == it.key || host.endsWith("." + it.key) }?.value }
     val ink = brand?.let { Color(it.second) } ?: color.accent
     val onDark = RevoTheme.current.dark && !tile
-    val shape = RevoSmoothCornerShape(size * .33f)
-    Box(Modifier.size(size).then(if (tile) Modifier.clip(shape).background(Color.White.copy(.94f)).glassBorder(shape)
+    val inverted = favorite && brand != null && brand.first in listOf(R.drawable.site_github,
+        R.drawable.site_bilibili, R.drawable.site_zhihu, R.drawable.site_douban, R.drawable.site_reddit)
+    val paper = if (inverted) ink else Color.White
+    val shape = RevoSmoothCornerShape(size * if (favorite) .245f else .33f)
+    Box(Modifier.size(size).then(if (tile) Modifier.clip(shape).background(paper).glassBorder(shape)
         else Modifier), Alignment.Center) {
         if (brand != null) {
-            Icon(painterResource(brand.first), null, Modifier.size(if (tile) size * .53f else size * .9f),
-                tint = if (onDark) lerp(ink, Color.White, if (ink.luminance() < .1f) .88f else .23f) else ink)
+            Icon(painterResource(brand.first), null, Modifier.size(if (favorite) size * .60f else if (tile) size * .53f else size * .9f),
+                tint = if (inverted) Color.White else if (onDark) lerp(ink, Color.White, if (ink.luminance() < .1f) .88f else .23f) else ink)
         } else {
             val initial = host.take(1).uppercase().ifBlank { "•" }
             val tint = remember(host, onDark) {

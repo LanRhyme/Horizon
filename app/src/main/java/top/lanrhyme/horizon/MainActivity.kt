@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clipToBounds
 import org.mozilla.geckoview.GeckoSession
 import android.view.KeyEvent
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.lerp
 import androidx.activity.*
@@ -62,7 +63,12 @@ class MainActivity : ComponentActivity() {
                 onDispose { if (protect) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
             }
             DownloadPicker(browser.downloads)
-            RevoTheme(RevoStyle(dark = dark, accent = look.scene.seed, blurEnabled = look.glass,
+            val primary = when {
+                look.followAccent || look.scene != Scene.Tide -> Color.Unspecified
+                dark -> Color(0xff78bbff)
+                else -> Color(0xff0760ce)
+            }
+            RevoTheme(RevoStyle(dark = dark, accent = look.scene.seed, primary = primary, blurEnabled = look.glass,
                 radius = look.radius.dp, followWallpaper = look.followAccent,
                 palette = RevoPalette.entries[look.palette], contrast = RevoContrast.entries[look.contrast],
                 motion = RevoMotion.entries[look.motionStyle])) {
@@ -208,7 +214,9 @@ private fun BrowserScreen(b: Browser) {
         ) { it }
         val viewport = maxWidth - minOf(transition.currentState, target)
         val bottom = !wide && (look.bottomAddress || flat)
-        val address = chrome && !home && (!wide || rail)
+        val phone = !wide && chrome && b.panel != Panel.Find
+        val floating = phone && !flat && (bottom || home)
+        val reserve = if (floating) FloatingAddressHeight else 0.dp
         val safe = when {
             t.fullscreen -> WindowInsets.ime
             home || overlay -> bars
@@ -237,21 +245,27 @@ private fun BrowserScreen(b: Browser) {
                     val pageWidth = if (home || instant) Modifier.fillMaxWidth()
                         else Modifier.wrapContentWidth(anchor, unbounded = true).width(viewport)
                     Column(Modifier.weight(1f).fillMaxHeight().clipToBounds().then(pageWidth)) {
-                        val contentSafe = if (!wide && chrome && b.panel != Panel.Find) {
+                        val contentSafe = if (phone) {
                             contentInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
                         } else contentInsets
                         Column(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(contentSafe).padding(
                             start = if (look.right) outer else 0.dp, end = if (look.right) 0.dp else outer,
                             top = outer, bottom = outer)) {
-                            if (address && !bottom) AddressBar(b, wide)
+                            if (sidebar) TabletBar(b)
+                            if (phone && !home && !bottom) AddressField(b, Modifier.fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 9.dp).switchOnSwipe(b, gesture), raised = true)
                             if (t.reading && !t.fullscreen) ReaderControls(b.reader)
                             Box(Modifier.weight(1f).fillMaxWidth()) {
-                                Box(Modifier.matchParentSize().tabMotion(b, gesture, wide)) {
-                                    if (home) Home(b, wide) else Pages(b, wide, sidebar)
+                                // Start-page content scrolls behind the floating field. Give real
+                                // pages their own viewport so fixed site controls stay operable.
+                                Box(Modifier.matchParentSize().padding(bottom = if (home) 0.dp else reserve)
+                                    .tabMotion(b, gesture, wide)) {
+                                    if (home) Home(b, wide, reserve) else Pages(b, wide, sidebar)
                                 }
+                                if (floating) FloatingAddress(b, gesture, Modifier.align(Alignment.BottomCenter))
                                 if (b.compact && !t.fullscreen) {
                                     RevoGlassCard(Modifier.align(if (look.right) Alignment.CenterEnd else Alignment.CenterStart)
-                                        .padding(horizontal = 4.dp), maxOffset = 0.dp) {
+                                        .padding(horizontal = 4.dp), glass = RevoGlass.Bar, maxOffset = 0.dp) {
                                         ChromeAction(if (look.right) Icons.Rounded.ChevronLeft else Icons.Rounded.ChevronRight,
                                             "退出专注模式", size = 36.dp) { b.compact = false }
                                     }
@@ -259,21 +273,9 @@ private fun BrowserScreen(b: Browser) {
                             }
                             if (b.panel == Panel.Find) FindBar(b)
                         }
-                        if (!wide && chrome && b.panel != Panel.Find) {
+                        if (phone) {
                             val insets = safe.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
-                            if (home) {
-                                RevoGlassCard(Modifier.fillMaxWidth(), shape = RectangleShape, maxOffset = 0.dp) {
-                                    Column(Modifier.windowInsetsPadding(insets)) {
-                                        if (!flat) PhoneSearch(b, Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp))
-                                        PhoneBar(b, true, flat, gesture)
-                                    }
-                                }
-                            } else {
-                                Column(Modifier.fillMaxWidth().background(bg).windowInsetsPadding(insets)) {
-                                    if (bottom && !flat) AddressBar(b, false)
-                                    PhoneBar(b, false, flat, gesture)
-                                }
-                            }
+                            PhoneBar(b, flat, insets, gesture)
                         }
                     }
                     if (look.right) Dock()
@@ -297,7 +299,7 @@ private fun SidebarSlot(b: Browser, width: State<Dp>, expanded: Dp, insets: Wind
         layout(pixels, child.height) { child.placeRelative(0, 0) }
     }) {
         if (b.tab.url.isBlank() && b.look.wallpaper && RevoTheme.current.blurEnabled && RevoTheme.supportsBlur) {
-            RevoGlassCard(Modifier.matchParentSize(), shape = RectangleShape, maxOffset = 0.dp) {}
+            RevoGlassCard(Modifier.matchParentSize(), shape = RectangleShape, glass = RevoGlass.Bar, maxOffset = 0.dp) {}
         } else Spacer(Modifier.matchParentSize().background(background))
         SwapContent(b.look.collapsed, Modifier.fillMaxSize().windowInsetsPadding(insets)) { rail ->
             Box(Modifier.fillMaxSize().wrapContentWidth(anchor, unbounded = true)
@@ -305,19 +307,5 @@ private fun SidebarSlot(b: Browser, width: State<Dp>, expanded: Dp, insets: Wind
                 Sidebar(b, rail)
             }
         }
-    }
-}
-
-@Composable
-private fun AddressBar(b: Browser, wide: Boolean) {
-    val t = b.tab
-    Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (wide) {
-            ChromeAction(Icons.AutoMirrored.Rounded.ArrowBack, "后退", t.back) { t.session?.goBack() }
-            ChromeAction(Icons.AutoMirrored.Rounded.ArrowForward, "前进", t.forward) { t.session?.goForward() }
-        }
-        Location(b, Modifier.weight(1f))
-        ReloadAction(b)
-        if (wide) ChromeAction(Icons.Rounded.Close, "关闭标签") { b.close(t) }
     }
 }

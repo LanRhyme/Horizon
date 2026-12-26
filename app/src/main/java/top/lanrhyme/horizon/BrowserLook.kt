@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.core.content.edit
 
 enum class Scene(val label: String, val seed: Color) {
+    Tide("潮汐", Color(0xff3877e8)),
     Dusk("暮蓝", Color(0xff7896dd)),
     Pine("青松", Color(0xff4bada1)),
     Ember("晚霞", Color(0xffcf7991))
@@ -34,12 +35,14 @@ class BrowserLook(private val prefs: SharedPreferences) {
     var collapsed by flag("collapsed", false)
     var right by flag("sidebarRight", false)
     var essentials by flag("showEssentials", true)
-    var clock by flag("clock", true)
+    var clock by flag("clock", false)
+    var showRecent by flag("showRecent", true)
+    var showReport by flag("showReport", true)
     var shortcuts by flag("showSites", true)
     var glass by flag("glass", true)
     var width by mutableIntStateOf(prefs.getInt("sidebarWidth", 264).coerceIn(232, 340))
         private set
-    var scene by mutableStateOf(Scene.entries.find { it.name == prefs.getString("scene", null) } ?: Scene.Dusk)
+    var scene by mutableStateOf(Scene.entries.find { it.name == prefs.getString("scene", null) } ?: Scene.Tide)
         private set
 
     private fun number(key: String, initial: Int, range: IntRange) = object : ReadWriteProperty<Any?, Int> {

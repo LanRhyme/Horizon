@@ -70,28 +70,21 @@ fun Sidebar(b: Browser, rail: Boolean, drawer: Boolean = false) {
             } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween) {
-                    ChromeAction(Icons.AutoMirrored.Rounded.ArrowBack, "后退", page.back) { page.session?.goBack() }
-                    ChromeAction(Icons.AutoMirrored.Rounded.ArrowForward, "前进", page.forward) { page.session?.goForward() }
-                    ReloadAction(b)
+                    ChromeAction(if (drawer) Icons.Rounded.Close else Icons.Rounded.VerticalSplit,
+                        if (drawer) "关闭侧栏" else "折叠侧栏") {
+                        if (drawer) b.panel = Panel.None else look.collapsed = true
+                    }
                     Spacer(Modifier.weight(1f))
-                    if (!drawer && this@BoxWithConstraints.maxWidth >= 264.dp && page.url.isNotEmpty()) {
+                    if (!drawer && page.url.isNotEmpty()) {
                         val paired = b.split != null
                         ChromeAction(Icons.Outlined.ViewWeek, if (paired) "退出分屏" else "并排浏览",
                             tint = if (paired) c.accent else c.text) {
                             if (paired) b.single() else b.panel = Panel.Split
                         }
                     }
-                    ChromeAction(if (drawer) Icons.Rounded.Close else Icons.Rounded.VerticalSplit,
-                        if (drawer) "关闭侧栏" else "折叠侧栏") {
-                        if (drawer) b.panel = Panel.None else look.collapsed = true
-                    }
                     ChromeAction(Icons.Rounded.MoreHoriz, "浏览工具") { b.panel = Panel.Tools }
                 }
-                if (!tiny) {
-                    Spacer(Modifier.height(8.dp))
-                    Location(b)
-                }
-                if (!short && look.essentials && b.workspace.essentials.isNotEmpty()) {
+                if (!short && look.essentials && (page.url.isNotEmpty() || !look.shortcuts) && b.workspace.essentials.isNotEmpty()) {
                     Spacer(Modifier.height(if (dense) 6.dp else 12.dp))
                     val sites = b.workspace.essentials
                     RevoReorderable(sites, { it.url }, { from, to ->
@@ -160,47 +153,6 @@ fun Sidebar(b: Browser, rail: Boolean, drawer: Boolean = false) {
                 }
             }
         }
-    }
-}
-
-@Composable
-fun ReloadAction(b: Browser) {
-    val page = b.tab
-    if (page.loading) ChromeAction(Icons.Rounded.Close, "停止加载") { page.session?.stop(); page.endLoad() }
-    else ChromeAction(Icons.Rounded.Refresh, "刷新", page.url.isNotEmpty()) {
-        if (page.error) b.reload() else page.session?.reload()
-    }
-}
-
-@Composable
-fun Location(b: Browser, modifier: Modifier = Modifier) {
-    val page = b.tab
-    val c = RevoTheme.colors
-    val shape = RevoTheme.corners.smoothShape(14.dp)
-    val home = page.url.isEmpty()
-    val bookmarks = b.library.bookmarks.links
-    val saved = remember(bookmarks, page.url) { !home && bookmarks.any { it.url == page.url } }
-    Row(modifier.fillMaxWidth().heightIn(min = 44.dp).clip(shape).background(c.panelHi.copy(.77f))
-        .glassBorder(shape).revoHover(shape = shape).clickable { b.panel = Panel.Search },
-        verticalAlignment = Alignment.CenterVertically) {
-        if (home) Icon(Icons.Rounded.Search, null, Modifier.padding(horizontal = 12.dp).size(18.dp), tint = c.icon)
-        else {
-            val insecure = page.url.startsWith("http://", true)
-            val icon = when {
-                insecure -> Icons.Outlined.WarningAmber
-                page.privateMode -> Icons.Outlined.VisibilityOff
-                else -> Icons.Outlined.Shield
-            }
-            ChromeAction(icon, if (insecure) "未加密连接 · 网站信息与权限" else "网站信息与权限",
-                tint = if (insecure) c.warning else c.accent) { b.panel = Panel.Site }
-        }
-        Text(if (home) "搜索或输入网址" else page.url.toUri().authority.orEmpty().substringAfterLast('@').removePrefix("www."),
-            Modifier.weight(1f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            color = if (home) c.text.copy(.63f) else c.text)
-        if (page.readerAvailable) ChromeAction(if (page.reading) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.MenuBook,
-            if (page.reading) "退出阅读模式" else "阅读模式", size = 34.dp, click = b.reader::toggle)
-        if (!home) ChromeAction(if (saved) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-            if (saved) "取消收藏" else "收藏", tint = if (saved) c.accent else c.icon) { b.library.bookmarks.update(page.link, saved) }
     }
 }
 

@@ -91,6 +91,8 @@ class Browser(private val app: Application) : AndroidViewModel(app) {
         private set
     var engine by mutableStateOf(Engine.entries.find { it.name == prefs.getString("saved_search_engine", "") } ?: Engine.Bing)
         private set
+    var blockedRequests by mutableIntStateOf(0)
+        private set
     var tracking by mutableStateOf(prefs.getBoolean("saved_tracking_protection", true))
         private set
     val downloads = Downloads(app, viewModelScope, ::message)
@@ -396,6 +398,7 @@ class Browser(private val app: Application) : AndroidViewModel(app) {
         session.progressDelegate = null
         session.navigationDelegate = null
         session.contentDelegate = null
+        session.contentBlockingDelegate = null
         if (session.isOpen) session.close()
     }
 
@@ -537,6 +540,14 @@ class Browser(private val app: Application) : AndroidViewModel(app) {
             override fun onKill(session: GeckoSession) = onCrash(session)
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
                 downloads.receive(response, page)
+            }
+        }
+        // The start page needs only a session total. Never retain blocked URLs.
+        if (!page.privateMode) session.contentBlockingDelegate = object : ContentBlocking.Delegate {
+            override fun onContentBlocked(session: GeckoSession, event: ContentBlocking.BlockEvent) {
+                if (session === page.session && event.antiTrackingCategory != ContentBlocking.AntiTracking.NONE) {
+                    blockedRequests++
+                }
             }
         }
         session.permissionDelegate = permissions

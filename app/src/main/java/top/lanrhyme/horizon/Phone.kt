@@ -1,91 +1,19 @@
 package top.lanrhyme.horizon
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.core.net.toUri
 import top.reverienook.revo.ui.*
-
-@Composable
-internal fun PhoneSearch(b: Browser, modifier: Modifier = Modifier) {
-    val c = RevoTheme.colors
-    val privateMode = b.tab.privateMode
-    val shape = RevoTheme.corners.smoothShape(18.dp)
-    val tint = if (RevoTheme.current.dark) Color.White.copy(.105f) else Color.White.copy(.76f)
-    Row(modifier.height(48.dp).clip(shape).background(tint).glassBorder(shape)
-        .clickable(role = Role.Button) { b.panel = Panel.Search }.padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon(if (privateMode) Icons.Outlined.VisibilityOff else Icons.Rounded.Search,
-            null, Modifier.size(21.dp), tint = c.accent)
-        Text(if (privateMode) "隐私搜索或输入网址" else "搜索或输入网址", Modifier.weight(1f),
-            fontSize = 15.sp, color = c.text.copy(.78f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Icon(Icons.Rounded.ArrowOutward, null, Modifier.size(18.dp), tint = c.icon)
-    }
-}
-
-@Composable
-internal fun PhoneBar(b: Browser, home: Boolean, flat: Boolean, gesture: TabGesture) {
-    val page = b.tab
-    val c = RevoTheme.colors
-    val count = b.tabs.size
-    val tint = if (page.privateMode) c.accent else c.text
-    val click = remember { MutableInteractionSource() }
-    val pressed by click.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) .87f else 1f, RevoTheme.motion.timing(130), label = "newTab")
-    Row(Modifier.fillMaxWidth().height(if (flat) 50.dp else 58.dp)
-        .switchOnSwipe(b, gesture).padding(horizontal = 6.dp),
-        if (flat) Arrangement.Start else Arrangement.SpaceEvenly, Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp).clip(CircleShape)
-            .combinedClickable(role = Role.Button, onClickLabel = "标签侧栏", onClick = { b.panel = Panel.Tabs },
-                onLongClickLabel = "标签管理", onLongClick = { b.panel = Panel.TabManager })
-            .semantics { contentDescription = "标签侧栏，$count 个标签" }, Alignment.Center) {
-            Box(Modifier.size(24.dp).border(1.7.dp, tint, RevoSmoothCornerShape(7.dp)), Alignment.Center) {
-                if (count > 99) Text("∞", color = tint, fontSize = 14.sp)
-                else RevoAnimatedNumber(count, color = tint, style = LocalTextStyle.current.copy(
-                    fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"))
-            }
-        }
-        if (home) Action(Icons.Rounded.BookmarkBorder, "书签") { b.panel = Panel.Bookmarks }
-        else Action(Icons.AutoMirrored.Rounded.ArrowBack, "后退", page.back) { page.session?.goBack() }
-        if (flat && home) PhoneSearch(b, Modifier.weight(1f).padding(horizontal = 6.dp).heightIn(max = 42.dp))
-        if (flat && !home) {
-            Action(Icons.AutoMirrored.Rounded.ArrowForward, "前进", page.forward) { page.session?.goForward() }
-            Location(b, Modifier.weight(1f))
-            ReloadAction(b)
-        }
-        Box(Modifier.size(48.dp).clip(CircleShape)
-            .combinedClickable(click, null, role = Role.Button, onClickLabel = "新建标签页",
-                onClick = { b.newTab(privateMode = page.privateMode) }, onLongClickLabel = "新建隐私标签页",
-                onLongClick = { b.newTab(privateMode = true) }), Alignment.Center) {
-            Box(Modifier.size(if (flat) 37.dp else 42.dp).graphicsLayer { scaleX = scale; scaleY = scale }
-                .background(c.accent, CircleShape), Alignment.Center) {
-                Icon(Icons.Rounded.Add, "新建标签页", tint = c.onAccent, modifier = Modifier.size(24.dp))
-            }
-        }
-        if (home) Action(Icons.Rounded.History, "历史") { b.panel = Panel.History }
-        else if (!flat) Action(Icons.AutoMirrored.Rounded.ArrowForward, "前进", page.forward) { page.session?.goForward() }
-        Action(Icons.Rounded.MoreHoriz, "菜单") { b.panel = Panel.Tools }
-    }
-}
 
 // Keep the same vertical ordering and gestures as a tablet, with the main
 // actions fixed at the bottom and the remaining height reserved for tabs.

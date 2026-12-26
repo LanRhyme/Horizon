@@ -16,6 +16,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.core.net.toUri
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -36,139 +41,180 @@ internal val defaultSites = listOf(
     Link("豆瓣", "https://www.douban.com")
 )
 
-@Composable
-fun Home(b: Browser, wide: Boolean) {
-    val look = b.look
-    val dark = RevoTheme.current.dark
-    val ink = if (!look.wallpaper) RevoTheme.colors.text else if (dark) Color(0xfff3f4ff) else Color(0xff213857)
-    if (!wide && !b.compact) {
-        PhoneHome(b, ink)
-        return
-    }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val small = maxWidth < 530.dp
-        val shallow = maxHeight < 510.dp
-        val privateMode = b.tab.privateMode
-        val inset = if (small) 20.dp else 34.dp
-        val clockWidth = maxWidth - inset * 2
-        val sidebarSites = wide && !look.collapsed && look.essentials && !b.compact && maxHeight >= 560.dp
-        val showSites = look.shortcuts && !shallow && !privateMode
-        val showTime = look.clock && !shallow
-        Column(Modifier.align(Alignment.Center).offset(y = if (shallow) 0.dp else -(maxHeight * .14f))
-            .padding(horizontal = inset).widthIn(max = 584.dp).fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally) {
-            if (privateMode) {
-                Icon(Icons.Outlined.VisibilityOff, null, Modifier.size(if (shallow) 28.dp else 45.dp), tint = ink)
-                Text("隐私浏览", Modifier.padding(top = 6.dp, bottom = 18.dp), color = ink, fontSize = 24.sp, fontWeight = FontWeight.Medium)
-            } else if (showTime) {
-                HomeClock(look, ink, clockWidth)
-                Spacer(Modifier.height(if (small) 24.dp else 32.dp))
-            }
-            RevoGlassCard(Modifier.fillMaxWidth(), glass = RevoGlass.Dock, shape = CircleShape, maxOffset = 0.dp) {
-                Row(Modifier.fillMaxWidth().height(if (small) 53.dp else 58.dp)
-                    .revoHover(shape = CircleShape).clickable { b.panel = Panel.Search }
-                    .padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val c = RevoTheme.colors
-                    Icon(Icons.Rounded.Search, null, Modifier.size(22.dp), tint = c.text.copy(.75f))
-                    Text("搜索或输入网址", Modifier.weight(1f).padding(start = 13.dp), color = c.text.copy(.8f),
-                        fontSize = 16.sp, maxLines = 1)
-                    if (!small) RevoKeycap(listOf("Ctrl", "L"))
-                    else Icon(Icons.Rounded.ArrowOutward, null, Modifier.padding(end = 6.dp).size(19.dp), tint = c.text)
-                }
-            }
-            if (showSites) {
-                Spacer(Modifier.height(18.dp))
-                Shortcuts(b, sidebarSites, !wide, ink, if (small) 4 else 6, 1)
-            }
-        }
-        Box(Modifier.align(Alignment.BottomEnd).padding(if (small) 12.dp else 20.dp)) {
-            ChromeAction(Icons.Outlined.Tune, "自定义首页", tint = if (look.wallpaper) Color.White else ink) {
-                b.panel = Panel.Customize
-            }
+// Keep the start page local to this space. In particular, don't show account
+// redirects, private tabs, or a list of the user's browsing history.
+internal fun recentPages(tabs: List<Tab>, current: Tab): List<Tab> {
+    if (current.privateMode) return emptyList()
+    return tabs.asSequence().filter { it != current && it.space == current.space && !it.privateMode &&
+        it.url.webUrl().isNotBlank() && !it.url.isAccountFlow() }
+        .sortedByDescending { it.lastUsed }.distinctBy { it.url.trimEnd('/') }.take(2).toList()
+}
+
+// Fade only the end of a scrolling start page, leaving the wallpaper and
+// toolbar untouched. Clip input at the top of the floating address field.
+private fun Modifier.aboveAddress(inset: Dp, scroll: ScrollState): Modifier {
+    if (inset == 0.dp) return this
+    val viewport = padding(bottom = inset - 12.dp)
+    if (scroll.maxValue == 0) return viewport
+    return viewport.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithCache {
+        val fade = Brush.verticalGradient(listOf(Color.Black, Color.Transparent),
+            startY = size.height - 24.dp.toPx(), endY = size.height)
+        onDrawWithContent {
+            drawContent()
+            drawRect(fade, blendMode = BlendMode.DstIn)
         }
     }
 }
 
 @Composable
-private fun PhoneHome(b: Browser, ink: Color) {
+fun Home(b: Browser, wide: Boolean, bottomInset: Dp) {
     val look = b.look
-    val privateMode = b.tab.privateMode
     val c = RevoTheme.colors
-    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        val landscape = maxWidth >= 490.dp && maxHeight < 450.dp
-        val showSites = look.shortcuts && !privateMode && maxHeight >= 184.dp
-        val showClock = look.clock && !privateMode && (landscape || maxHeight >= 355.dp || !showSites)
-        val columns = if (maxWidth < 318.dp || LocalDensity.current.fontScale > 1.3f) 3 else 4
-        val rows = if (maxHeight >= 485.dp && !landscape) 2 else 1
-        val clockWidth = if (landscape) (maxWidth * .36f).coerceAtMost(280.dp) else maxWidth
-        val gap = (maxHeight * .06f).coerceIn(12.dp, 42.dp)
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { SpacePicker(b, false) }
-            ChromeAction(Icons.Outlined.Tune, "自定义首页", size = 46.dp, tint = ink) { b.panel = Panel.Customize }
+    val privateMode = b.tab.privateMode
+    val ink = if (!look.wallpaper) c.text else if (RevoTheme.current.dark) Color.White else Color(0xff122039)
+    val recent by remember(b) {
+        derivedStateOf { if (look.showRecent) recentPages(b.tabs, b.tab) else emptyList() }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize(), Alignment.TopCenter) {
+        val available = maxHeight - bottomInset
+        val compact = available < 430.dp
+        val gutter = if (maxWidth < 375.dp) 18.dp else if (wide) 40.dp else 24.dp
+        val width = (maxWidth - gutter * 2).coerceIn(1.dp, 744.dp)
+        val columns = when {
+            width >= 652.dp -> 8
+            width < 256.dp || LocalDensity.current.fontScale > 1.4f -> 3
+            else -> 4
         }
-        @Composable fun Sites() {
-            RevoGlassCard(Modifier.widthIn(max = 366.dp).fillMaxWidth(), maxOffset = 0.dp,
-                shape = RevoTheme.corners.smoothShape(27.dp)) {
-                Box(Modifier.padding(horizontal = 8.dp, vertical = 10.dp)) {
-                    Shortcuts(b, false, true, c.text, columns, rows)
+        val gap = if (compact) 20.dp else 26.dp
+        val top = if (compact) 12.dp else (available * .068f).coerceIn(22.dp, 68.dp)
+        val editInHeader = !wide && !privateMode && look.shortcuts
+        val scroll = rememberScrollState()
+        Column(Modifier.fillMaxHeight().aboveAddress(bottomInset, scroll).verticalScroll(scroll)
+            .padding(horizontal = gutter).width(width).padding(top = top, bottom = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(gap)) {
+            if (privateMode) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(max = 380.dp)) {
+                    Icon(Icons.Outlined.VisibilityOff, null, Modifier.size(42.dp), tint = ink)
+                    Text("隐私浏览", Modifier.padding(vertical = 12.dp), color = ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    Text("隐私标签不会写入历史记录，也不会同步到其他设备。", color = ink.copy(.80f),
+                        textAlign = TextAlign.Center, fontSize = 15.sp, lineHeight = 22.sp)
+                }
+            } else if (look.clock) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) { HomeClock(look, ink, width) }
+            }
+            if (b.compact) {
+                RevoGlassCard(Modifier.widthIn(max = 490.dp).fillMaxWidth(), shape = CircleShape, glass = RevoGlass.Bar, maxOffset = 0.dp) {
+                    Row(Modifier.fillMaxWidth().height(50.dp).clickable { b.panel = Panel.Search }.padding(horizontal = 18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Search, null, tint = c.icon)
+                        Text("搜索或输入网址", color = c.text)
+                    }
                 }
             }
-        }
-        when {
-            privateMode -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Outlined.VisibilityOff, null, Modifier.size(44.dp), tint = ink)
-                Text("隐私浏览", Modifier.padding(top = 10.dp), color = ink, fontSize = 24.sp, fontWeight = FontWeight.Medium)
-            }
-            landscape -> Row(Modifier.align(Alignment.Center).padding(top = 32.dp),
-                horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (showClock) Column(Modifier.width(clockWidth), horizontalAlignment = Alignment.CenterHorizontally) {
-                    HomeClock(look, ink, clockWidth)
-                }
-                if (showSites) Sites()
-            }
-            else -> Column(Modifier.align(Alignment.Center).offset(y = if (maxHeight > 500.dp) -gap else 18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                if (showClock) HomeClock(look, ink, clockWidth)
-                if (showClock && showSites) Spacer(Modifier.height(gap))
-                if (showSites) Sites()
-            }
-        }
-    }
-}
-
-@Composable
-private fun Shortcuts(b: Browser, sidebarSites: Boolean, phone: Boolean, ink: Color, columns: Int, rows: Int) {
-    val bookmarks = b.library.bookmarks.links
-    val essential = b.workspace.essentials
-    val sites = remember(bookmarks, essential, sidebarSites, phone, columns, rows) {
-        val shown = if (sidebarSites) essential.map { it.url.trimEnd('/') }.toSet() else emptySet()
-        val first = if (phone) essential.asSequence() else emptySequence()
-        (first + bookmarks.asSequence() + defaultSites.asSequence())
-            .filterNot { it.url.trimEnd('/') in shown }
-            .distinctBy { it.url.trimEnd('/') }.take(columns * rows).toList()
-    }
-    if (sites.isEmpty()) return
-    val dark = RevoTheme.current.dark
-    val textStyle = TextStyle(shadow = if (phone) null else Shadow(
-        if (dark) Color.Black.copy(.5f) else Color.White.copy(.6f), blurRadius = 7f),
-        fontSize = 12.sp, fontWeight = FontWeight.Medium)
-    SwapContent(sites, Modifier.fillMaxWidth()) { shortcuts ->
-        Column(Modifier.wrapContentWidth().widthIn(max = (minOf(columns, shortcuts.size) * 83).dp).fillMaxWidth()) {
-            val shape = RevoTheme.corners.smoothShape(16.dp)
-            shortcuts.chunked(columns).forEach { row ->
-                Row(Modifier.fillMaxWidth()) {
-                    row.forEach { item ->
-                        key(item.url) {
-                            Column(Modifier.weight(1f).siteAction(shape) { b.openSite(item) }.padding(vertical = 7.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally) {
-                                SiteMark(item.url, if (phone || columns < 6) 42.dp else 46.dp, tile = true)
-                                Text(item.title, Modifier.padding(top = 7.dp, start = 2.dp, end = 2.dp), color = ink,
-                                    style = textStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!privateMode && look.shortcuts) {
+                Column {
+                    Box(Modifier.fillMaxWidth()) {
+                        SectionTitle("常用网站", ink)
+                        if (editInHeader) {
+                            Box(Modifier.align(Alignment.TopEnd).heightIn(min = 44.dp)
+                                .clip(RevoTheme.current.smoothCardShape).clickable { b.panel = Panel.Customize }
+                                .padding(top = 4.dp, start = 8.dp, bottom = 10.dp)) {
+                                Text("编辑起始页", fontSize = 14.sp, color = c.accent, fontWeight = FontWeight.Medium)
                             }
                         }
                     }
-                    repeat(minOf(columns, shortcuts.size) - row.size) { Spacer(Modifier.weight(1f)) }
+                    Shortcuts(b, ink, columns, (width / columns - 18.dp).coerceIn(44.dp, 64.dp))
                 }
+            }
+            if (recent.isNotEmpty()) {
+                Column {
+                    SectionTitle("继续浏览", ink)
+                    RevoGlassCard(Modifier.fillMaxWidth(), shape = RevoTheme.corners.smoothShape(17.dp), glass = RevoGlass.Bar, maxOffset = 0.dp) {
+                        Column {
+                            val pages = if (compact) recent.take(1) else recent
+                            pages.forEachIndexed { index, page ->
+                                if (index > 0) HorizontalDivider(Modifier.padding(start = 62.dp), color = c.hairline)
+                                Row(Modifier.fillMaxWidth().clickable { b.select(page) }
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    SiteMark(page.url, 36.dp, tile = true, favorite = true)
+                                    Column(Modifier.weight(1f)) {
+                                        Text(page.caption, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(page.url.toUri().host.orEmpty().removePrefix("www."), color = c.subText,
+                                            fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Icon(Icons.Rounded.ArrowOutward, "切换标签页", Modifier.size(18.dp), tint = c.icon)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (!privateMode && look.showReport) {
+                Column {
+                    SectionTitle("隐私报告", ink)
+                    PrivacySummary(b)
+                }
+            }
+            if (!editInHeader) RevoGlassCard(shape = CircleShape, glass = RevoGlass.Bar, maxOffset = 0.dp) {
+                Text("编辑起始页", Modifier.clickable { b.panel = Panel.Customize }.padding(horizontal = 23.dp, vertical = 11.dp),
+                    fontSize = 15.sp, color = c.text, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(title: String, ink: Color) {
+    Text(title, Modifier.fillMaxWidth().padding(bottom = 14.dp), color = ink, fontSize = 23.sp,
+        fontWeight = FontWeight.Bold, lineHeight = 29.sp)
+}
+
+@Composable
+private fun PrivacySummary(b: Browser) {
+    val c = RevoTheme.colors
+    val count = b.blockedRequests
+    RevoGlassCard(Modifier.fillMaxWidth(), shape = RevoTheme.corners.smoothShape(17.dp), glass = RevoGlass.Bar, maxOffset = 0.dp) {
+        Row(Modifier.fillMaxWidth().clickable { b.panel = Panel.Privacy }.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Outlined.Shield, null, Modifier.size(26.dp), tint = c.text)
+            if (b.tracking) RevoAnimatedNumber(count, color = c.text,
+                style = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 25.sp, fontFeatureSettings = "tnum"))
+            Text(if (b.tracking) "本次拦截的跟踪请求" else "跟踪保护已关闭，轻点可更改设置",
+                Modifier.weight(1f), color = c.text, fontSize = 14.sp, lineHeight = 20.sp)
+            Icon(Icons.Rounded.ChevronRight, null, Modifier.size(19.dp), tint = c.icon)
+        }
+    }
+}
+
+@Composable
+private fun Shortcuts(b: Browser, ink: Color, columns: Int, size: Dp) {
+    val bookmarks = b.library.bookmarks.links
+    val essential = b.workspace.essentials
+    val sites = remember(bookmarks, essential) {
+        (essential.asSequence() + bookmarks.asSequence() + defaultSites.asSequence())
+            .filterNot { it.url.isAccountFlow() }
+            .distinctBy { it.url.trimEnd('/') }.take(8).toList()
+    }
+    val shape = RevoSmoothCornerShape(size * .245f)
+    Column(verticalArrangement = Arrangement.spacedBy(17.dp)) {
+        sites.chunked(columns).forEach { row ->
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                row.forEach { link ->
+                    key(link.url) {
+                        Column(Modifier.width(size + 8.dp).siteAction(shape) { b.openSite(link) },
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.shadow(3.dp, shape, ambientColor = Color.Black.copy(.15f),
+                                spotColor = Color.Black.copy(.18f))) {
+                                SiteMark(link.url, size, tile = true, favorite = true)
+                            }
+                            Text(link.title, Modifier.padding(top = 7.dp), color = ink, fontSize = 12.sp, lineHeight = 16.sp,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                repeat(columns - row.size) { Spacer(Modifier.width(size + 8.dp)) }
             }
         }
     }

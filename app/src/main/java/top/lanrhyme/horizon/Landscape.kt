@@ -19,9 +19,10 @@ import kotlin.random.Random
 
 private class Lake(val sky: List<Color>, val hills: List<Color>, val water: Color)
 
-private fun lake(scene: Scene, night: Boolean): Lake {
+private fun lake(scene: Scene, night: Boolean): Lake? {
     fun colors(vararg rgb: Long) = rgb.map { Color(it) }
     return when (scene) {
+        Scene.Tide -> null
         Scene.Dusk -> if (night) Lake(
             colors(0xff111a37, 0xff25376a, 0xff59699f, 0xffba8fa4, 0xffffbd92),
             colors(0xffa37b95, 0xff6e628c, 0xff454f7d, 0xff2c3c65, 0xff172947, 0xff0c192e), Color(0xff132746))
@@ -55,7 +56,7 @@ fun Landscape(scene: Scene, modifier: Modifier) {
     var bounds by remember { mutableStateOf(IntSize.Zero) }
     // Rasterize once per scene and size. Avoid replaying thousands of path segments
     // on the render thread when the sidebar, keyboard or clock changes.
-    val image by produceState<ImageBitmap?>(null, bounds, palette) {
+    val image by produceState<ImageBitmap?>(null, bounds, scene, night) {
         val target = bounds
         if (target.width < 1 || target.height < 1) return@produceState
         val scale = min(1f, 2048f / max(target.width, target.height))
@@ -71,7 +72,7 @@ fun Landscape(scene: Scene, modifier: Modifier) {
         val rendered = withContext(Dispatchers.Default) {
             val bitmap = ImageBitmap(width, height)
             CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(bitmap),
-                Size(width.toFloat(), height.toFloat())) { paintLake(palette, night) }
+                Size(width.toFloat(), height.toFloat())) { if (palette == null) paintTide(night) else paintLake(palette, night) }
             bitmap.prepareToDraw()
             bitmap
         }
@@ -80,8 +81,9 @@ fun Landscape(scene: Scene, modifier: Modifier) {
     }
     Canvas(modifier.onSizeChanged { bounds = it }) {
         val rendered = image
-        if (rendered == null) drawRect(Brush.verticalGradient(palette.sky))
-        else drawImage(rendered, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))
+        if (rendered == null) {
+            if (palette == null) paintTide(night) else drawRect(Brush.verticalGradient(palette.sky))
+        } else drawImage(rendered, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))
     }
 }
 
@@ -250,4 +252,44 @@ private fun Path.fir(x: Float, y: Float, h: Float, random: Random) {
         lineTo(x-width*.44f, top + (t-.05f)*h*.96f)
     }
     close()
+}
+
+// Layered gradients leave a quiet area for the start page and colour the glass
+// at the window edges. Rendered into the same size-bounded cache as the lake.
+private fun DrawScope.paintTide(night: Boolean) {
+    val w = size.width
+    val h = size.height
+    fun color(day: Long, dark: Long) = Color(if (night) dark else day)
+    drawRect(Brush.linearGradient(listOf(
+        color(0xffe5f4ff, 0xff1a203a), color(0xfff3f4ff, 0xff17213c), color(0xffffe0d8, 0xff42305d)),
+        Offset(0f, 0f), Offset(w * .68f, h * .86f)))
+    fun wave(start: Float, x1: Float, y1: Float, x2: Float, y2: Float, end: Float,
+             left: Color, middle: Color, right: Color) {
+        val path = Path().apply {
+            moveTo(0f, start * h)
+            cubicTo(x1 * w, y1 * h, x2 * w, y2 * h, w, end * h)
+            lineTo(w, h)
+            lineTo(0f, h)
+            close()
+        }
+        drawPath(path, Brush.linearGradient(listOf(left, middle, right),
+            Offset(0f, start * h), Offset(w, end * h)))
+    }
+    wave(.46f, .27f, .87f, .57f, .19f, .27f,
+        color(0xffc4deff, 0xff214c75), color(0xffeedcff, 0xff393969), color(0xffffd9d4, 0xff813f63))
+    wave(.73f, .52f, .71f, .63f, .34f, .41f,
+        color(0xff91d6fe, 0xff185780), color(0xffc4c2ff, 0xff454294), color(0xfffea6b6, 0xffcc5876))
+    wave(.53f, .22f, .73f, .56f, .89f, .47f,
+        color(0xff94e2ff, 0xff1782ad), color(0xff809fff, 0xff495abf), color(0xffc391fb, 0xff8e46b1))
+    wave(.60f, .29f, .97f, .76f, .66f, .62f,
+        color(0xff57c3f8, 0xff116797), color(0xff517ce2, 0xff203e96), color(0xff9b8af7, 0xff593bb4))
+    wave(.91f, .32f, .84f, .64f, .92f, .69f,
+        color(0xff6dbeff, 0xff1b3965), color(0xff7492fe, 0xff15285e), color(0xff7184ed, 0xff332361))
+    fun glow(cx: Float, cy: Float, tint: Color) {
+        drawRect(Brush.radialGradient(listOf(tint, tint.copy(alpha = 0f)),
+            center = Offset(w * cx, h * cy), radius = size.minDimension * .59f))
+    }
+    glow(.03f, .64f, color(0x88cdfdff, 0x660bcaed))
+    glow(.92f, .41f, color(0x80ffe6bb, 0x48ff8974))
+    glow(.63f, .76f, color(0x656461ef, 0x525743ff))
 }
