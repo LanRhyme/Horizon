@@ -10,6 +10,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.animation.core.snap
 import androidx.compose.ui.draw.clipToBounds
@@ -198,7 +199,8 @@ private fun BrowserScreen(b: Browser) {
         val wide = useSidebar(usable.value, maxHeight.value)
         val flat = !wide && usable >= 530.dp && maxHeight < 500.dp
         val gesture = remember(t.id) { TabGesture() }
-        SystemBars(style.dark, t.fullscreen || (b.compact && look.immersive), backdrop && (wide || b.compact))
+        SystemBars(style.dark, t.fullscreen || (b.compact && look.immersive),
+            backdrop && (wide || look.scene != Scene.Tide))
         LaunchedEffect(wide) { if (!wide) b.single() }
         val chrome = !b.compact && !t.fullscreen
         val sidebar = wide && chrome
@@ -215,8 +217,16 @@ private fun BrowserScreen(b: Browser) {
         val viewport = maxWidth - minOf(transition.currentState, target)
         val bottom = !wide && (look.bottomAddress || flat)
         val phone = !wide && chrome && b.panel != Panel.Find
-        val floating = phone && !flat && (bottom || home)
-        val reserve = if (floating) FloatingAddressHeight else 0.dp
+        val density = LocalDensity.current
+        val controls = phone && (home || overlay || WindowInsets.ime.getBottom(density) <= bars.getBottom(density))
+        val hidden = remember(t.id, t.url, controls, flat) { mutableStateOf(false) }
+        val floating = controls && !flat && (bottom || home)
+        // With three-button navigation the last link would land beneath a system
+        // button after the browser controls slide away. Gesture navigation can
+        // keep the same full-height surface for both states.
+        val drawBehind = controls && !(hidden.value && WindowInsets.tappableElement.getBottom(density) > 0)
+        val bottomInset = if (drawBehind) phoneBarHeight(floating) + bars.asPaddingValues().calculateBottomPadding()
+            else 0.dp
         val safe = when {
             t.fullscreen -> WindowInsets.ime
             home || overlay -> bars
@@ -244,11 +254,11 @@ private fun BrowserScreen(b: Browser) {
                     val anchor = if (look.right) Alignment.Start else Alignment.End
                     val pageWidth = if (home || instant) Modifier.fillMaxWidth()
                         else Modifier.wrapContentWidth(anchor, unbounded = true).width(viewport)
-                    Column(Modifier.weight(1f).fillMaxHeight().clipToBounds().then(pageWidth)) {
-                        val contentSafe = if (phone) {
+                    Box(Modifier.weight(1f).fillMaxHeight().clipToBounds().then(pageWidth)) {
+                        val contentSafe = if (drawBehind) {
                             contentInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
                         } else contentInsets
-                        Column(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(contentSafe).padding(
+                        Column(Modifier.fillMaxSize().windowInsetsPadding(contentSafe).padding(
                             start = if (look.right) outer else 0.dp, end = if (look.right) 0.dp else outer,
                             top = outer, bottom = outer)) {
                             if (sidebar) TabletBar(b)
@@ -256,13 +266,12 @@ private fun BrowserScreen(b: Browser) {
                                 .padding(horizontal = 16.dp, vertical = 9.dp).switchOnSwipe(b, gesture), raised = true)
                             if (t.reading && !t.fullscreen) ReaderControls(b.reader)
                             Box(Modifier.weight(1f).fillMaxWidth()) {
-                                // Start-page content scrolls behind the floating field. Give real
-                                // pages their own viewport so fixed site controls stay operable.
-                                Box(Modifier.matchParentSize().padding(bottom = if (home) 0.dp else reserve)
-                                    .tabMotion(b, gesture, wide)) {
-                                    if (home) Home(b, wide, reserve) else Pages(b, wide, sidebar)
+                                // The page paints all the way through the gaps between phone controls.
+                                val swipe = if (controls && !home) Modifier.observePageSwipe(hidden) else Modifier
+                                Box(Modifier.matchParentSize().tabMotion(b, gesture, wide).then(swipe)) {
+                                    if (home) Home(b, wide, bottomInset)
+                                    else Pages(b, wide, sidebar, with(density) { bottomInset.roundToPx() }, hidden.value)
                                 }
-                                if (floating) FloatingAddress(b, gesture, Modifier.align(Alignment.BottomCenter))
                                 if (b.compact && !t.fullscreen) {
                                     RevoGlassCard(Modifier.align(if (look.right) Alignment.CenterEnd else Alignment.CenterStart)
                                         .padding(horizontal = 4.dp), glass = RevoGlass.Bar, maxOffset = 0.dp) {
@@ -273,9 +282,10 @@ private fun BrowserScreen(b: Browser) {
                             }
                             if (b.panel == Panel.Find) FindBar(b)
                         }
-                        if (phone) {
-                            val insets = safe.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
-                            PhoneBar(b, flat, insets, gesture)
+                        if (controls) {
+                            PhoneBar(b, flat, floating, gesture, visible = !hidden.value && b.panel != Panel.Search,
+                                modifier = Modifier.align(Alignment.BottomCenter)
+                                    .windowInsetsPadding(bars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)))
                         }
                     }
                     if (look.right) Dock()

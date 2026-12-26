@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
@@ -20,11 +21,18 @@ import java.text.DateFormat
 import java.util.Date
 
 @Composable
-fun EmbeddedPage(session: GeckoSession, modifier: Modifier = Modifier, overlay: Boolean = false) {
+fun EmbeddedPage(
+    session: GeckoSession,
+    modifier: Modifier = Modifier,
+    overlay: Boolean = false,
+    toolbarHeightPx: Int = 0,
+    toolbarHidden: Boolean = false,
+) {
     val activity = androidx.activity.compose.LocalActivity.current as? MainActivity
     // A TextureView can lose its surface while DocumentsUI or another activity covers us.
     // Rebind the live GeckoSession to a fresh view after a stop, without reloading the page.
     key(activity?.displayEpoch) {
+        var viewportHeight by remember { mutableIntStateOf(0) }
         AndroidView(
             factory = { context ->
                 GeckoView(context).apply {
@@ -34,13 +42,19 @@ fun EmbeddedPage(session: GeckoSession, modifier: Modifier = Modifier, overlay: 
                     }
                 }
             },
-            modifier = modifier.fillMaxSize(),
+            modifier = modifier.fillMaxSize().onSizeChanged { viewportHeight = it.height },
             onRelease = { it.releaseSession() },
             update = {
                 if (it.session !== session) {
                     it.releaseSession()
                     it.setSession(session)
                 }
+                // Keep the full drawing surface, but tell Gecko where to anchor
+                // fixed elements. A small multi-window viewport can be shorter
+                // than the controls. Setting the maximum resets clipping to zero.
+                val height = toolbarHeightPx.coerceAtMost((viewportHeight - 1).coerceAtLeast(0))
+                it.setDynamicToolbarMaxHeight(height)
+                if (toolbarHidden) it.setVerticalClipping(-height)
             }
         )
     }

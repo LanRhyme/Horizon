@@ -2,9 +2,12 @@ package top.lanrhyme.horizon
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import top.reverienook.revo.ui.*
@@ -31,6 +34,27 @@ internal fun swipeStep(offset: Float, threshold: Float) = when {
 }
 
 internal fun useSidebar(widthDp: Float, heightDp: Float) = widthDp >= 700 && heightDp >= 500
+
+internal fun hidePhoneControls(dx: Float, dy: Float, threshold: Float): Boolean? =
+    if (abs(dy) >= threshold && abs(dy) > abs(dx)) dy < 0f else null
+
+// Observe without consuming Gecko's scroll. This also gives short pages with
+// no scroll range a way to expose links behind the floating controls.
+internal fun Modifier.observePageSwipe(hidden: MutableState<Boolean>) = pointerInput(hidden) {
+    val threshold = 36.dp.toPx()
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        while (true) {
+            val change = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull() ?: break
+            if (!change.pressed || change.id != down.id) break
+            val distance = change.position - down.position
+            if (abs(distance.x) >= threshold && abs(distance.x) > abs(distance.y)) break
+            val hide = hidePhoneControls(distance.x, distance.y, threshold) ?: continue
+            hidden.value = hide
+            break
+        }
+    }
+}
 
 @Stable
 internal class TabGesture {

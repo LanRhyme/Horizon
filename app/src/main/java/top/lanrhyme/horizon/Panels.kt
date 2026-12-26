@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Article
@@ -170,15 +171,17 @@ private fun Panels(b: Browser, wide: Boolean, panel: Panel, modifier: Modifier, 
         // Keep the search field anchored while the keyboard animates, including
         // when the remaining height crosses the desktop/phone layout threshold.
         val top = if (search && wide) (maxHeight - 240.dp).coerceIn(0.dp, 44.dp) else 0.dp
+        val phoneSearch = search && !wide
+        // On phones only the suggestions get a panel. The field and the two
+        // actions each have their own surface above the keyboard.
+        val card = Modifier.shadow(18.dp, shape, clip = false).clip(shape).then(fill).glassBorder(shape)
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
         Column(Modifier.padding(top = top).padding(if (drawer) 4.dp else gap).then(modifier)
             .semantics { paneTitle = if (search) "搜索" else if (drawer) "标签侧栏" else title }
             .then(if (drawer && !wide) Modifier.width(minOf(width, maxWidth * .91f))
                 else Modifier.widthIn(max = width).fillMaxWidth()).then(surface)
-            // revoDialogSurface includes an entrance animation. Use its shape and
-            // border here so the host alone owns the transform, including on reversal.
-            .shadow(18.dp, shape, clip = false).clip(shape).then(fill).glassBorder(shape)
-            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
-            .padding(if (drawer) 0.dp else if (shortSearch) 6.dp else if (wide) 18.dp else 12.dp)) {
+            .then(if (phoneSearch) Modifier.padding(horizontal = 6.dp) else card)
+            .padding(if (drawer || phoneSearch) 0.dp else if (shortSearch) 6.dp else if (wide) 18.dp else 12.dp)) {
             if (!search && !drawer) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RevoSettingHeader(title, Modifier.weight(1f))
@@ -196,7 +199,7 @@ private fun Panels(b: Browser, wide: Boolean, panel: Panel, modifier: Modifier, 
                 Panel.Privacy -> PrivacyPanel(b)
                 Panel.Passwords -> PasswordPanel(b.sync.passwords)
                 Panel.Account -> AccountPanel(b)
-                Panel.Search -> Search(b, shortSearch, bottom = !wide)
+                Panel.Search -> Search(b, shortSearch, bottom = !wide, modifier = card)
                 Panel.Tabs -> if (wide) Sidebar(b, rail = false, drawer = true) else PhoneTabs(b)
                 Panel.History, Panel.Bookmarks -> LibraryPanel(b, panel == Panel.History)
                 Panel.Settings, Panel.Customize -> BrowserSettings(b, wide, panel == Panel.Customize)
@@ -221,7 +224,7 @@ fun LinkRow(link: Link, open: () -> Unit, trailing: @Composable () -> Unit = {})
 }
 
 @Composable
-private fun ColumnScope.Search(b: Browser, compact: Boolean, bottom: Boolean) {
+private fun ColumnScope.Search(b: Browser, compact: Boolean, bottom: Boolean, modifier: Modifier = Modifier) {
     var query by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     val options = b.options
@@ -233,12 +236,15 @@ private fun ColumnScope.Search(b: Browser, compact: Boolean, bottom: Boolean) {
     }
     LaunchedEffect(Unit) { focus.requestFocus() }
     @Composable fun Field() {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            RevoSearchBar(query, { query = it }, "搜索或输入网址", "清空", Modifier.weight(1f).focusRequester(focus),
+        val button = if (bottom) Modifier.size(44.dp).shadow(5.dp, CircleShape)
+            .background(RevoTheme.colors.bg) else Modifier
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val input = if (bottom) Modifier.shadow(6.dp, CircleShape).background(RevoTheme.colors.bg) else Modifier
+            RevoSearchBar(query, { query = it }, "搜索或输入网址", "清空", Modifier.weight(1f).then(input).focusRequester(focus),
                 onSearch = { if (it.isNotBlank()) b.navigate(it) })
-            if (compact || bottom) Box {
+            if (compact || bottom) Box(button, Alignment.Center) {
                 var menu by remember { mutableStateOf(false) }
-                ChromeAction(Icons.Outlined.Tune, "搜索引擎 · ${selected.label}", size = 42.dp) { menu = true }
+                ChromeAction(Icons.Outlined.Tune, "搜索引擎 · ${selected.label}", size = 44.dp) { menu = true }
                 RevoDropdownMenu(menu, { menu = false }) {
                     engines.forEach { engine ->
                         RevoDropdownMenuItem(engine.label, { menu = false; choose(engine) }, selected = engine == selected)
@@ -247,9 +253,8 @@ private fun ColumnScope.Search(b: Browser, compact: Boolean, bottom: Boolean) {
                 }
             }
             if (bottom) {
-                Box(Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp)
-                    .clip(RevoTheme.current.smoothCardShape).clickable(onClick = b::dismissPanel), Alignment.Center) {
-                    Text("取消", color = RevoTheme.colors.accent, fontSize = 15.sp)
+                Box(button, Alignment.Center) {
+                    ChromeAction(Icons.Rounded.Close, "取消", size = 44.dp, click = b::dismissPanel)
                 }
             } else if (query.isBlank()) ChromeAction(Icons.Rounded.Close, "关闭", click = b::dismissPanel)
             else ChromeAction(Icons.Rounded.ArrowOutward, "访问", tint = RevoTheme.colors.accent) { b.navigate(query) }
@@ -276,7 +281,10 @@ private fun ColumnScope.Search(b: Browser, compact: Boolean, bottom: Boolean) {
     val suggestions = (bookmarks.asSequence() + history.asSequence())
         .filter { it.url.trimEnd('/') !in openUrls && !it.url.isAccountFlow() && it.matches(q) }
         .distinctBy { it.url.trimEnd('/') }.take(12).toList()
-    LazyColumn(Modifier.weight(1f, fill = false), reverseLayout = bottom) {
+    val hasResults = q.isNotEmpty() || b.tab.url.isNotBlank() || matching.isNotEmpty() || suggestions.isNotEmpty()
+    val results = if (bottom && hasResults) Modifier.padding(bottom = 10.dp).then(modifier)
+        .padding(if (compact) 6.dp else 12.dp) else Modifier
+    LazyColumn(Modifier.weight(1f, fill = false).then(results), reverseLayout = bottom) {
         if (q.isBlank() && b.tab.url.isNotBlank()) {
             item {
                 LinkRow(b.tab.link, { query = b.tab.url }) {

@@ -1,6 +1,9 @@
 package top.lanrhyme.horizon
 
 import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -99,15 +102,23 @@ private fun Glyph(symbol: Symbol, tint: Color) {
     }
 }
 
+private val LocalControlSurface = staticCompositionLocalOf { Color.Unspecified }
+
 @Composable
-private fun Control(symbol: Symbol, label: String, enabled: Boolean = true, color: Color = RevoTheme.colors.accent,
+private fun Control(symbol: Symbol, label: String, enabled: Boolean = true, color: Color = LocalContentColor.current,
                     longLabel: String? = null, longPress: (() -> Unit)? = null, click: () -> Unit) {
-    if (longPress == null) {
-        RevoIconButton(label, click, enabled = enabled, size = 44.dp, tint = color) { tint, _ -> Glyph(symbol, tint) }
-    } else {
-        Box(Modifier.size(48.dp).clip(CircleShape)
-            .combinedClickable(role = Role.Button, onLongClickLabel = longLabel, onLongClick = longPress, onClick = click)
-            .semantics { contentDescription = label }, Alignment.Center) { Glyph(symbol, color) }
+    val surface = LocalControlSurface.current
+    Box(Modifier.size(if (longPress == null) 44.dp else 48.dp), Alignment.Center) {
+        if (symbol != Symbol.Page && surface.isSpecified) {
+            Box(Modifier.size(40.dp).shadow(3.dp, CircleShape).background(surface))
+        }
+        if (longPress == null) {
+            RevoIconButton(label, click, enabled = enabled, size = 44.dp, tint = color) { tint, _ -> Glyph(symbol, tint) }
+        } else {
+            Box(Modifier.size(48.dp).clip(CircleShape)
+                .combinedClickable(role = Role.Button, onLongClickLabel = longLabel, onLongClick = longPress, onClick = click)
+                .semantics { contentDescription = label }, Alignment.Center) { Glyph(symbol, color) }
+        }
     }
 }
 
@@ -182,41 +193,53 @@ private fun Share(b: Browser) {
     }
 }
 
-internal val FloatingAddressHeight = 74.dp
+private val PhoneBarHeight = 52.dp
+private val FloatingAddressHeight = 74.dp
+
+internal fun phoneBarHeight(floating: Boolean) = PhoneBarHeight + if (floating) FloatingAddressHeight else 0.dp
 
 @Composable
-internal fun FloatingAddress(b: Browser, gesture: TabGesture, modifier: Modifier) {
-    AddressField(b, modifier.widthIn(max = 600.dp).fillMaxWidth().height(FloatingAddressHeight)
-        .padding(horizontal = 18.dp, vertical = 12.dp).switchOnSwipe(b, gesture), raised = true)
-}
-
-@Composable
-internal fun PhoneBar(b: Browser, flat: Boolean, insets: WindowInsets, gesture: TabGesture) {
-    val home = b.tab.url.isBlank()
-    val c = RevoTheme.colors
-    val background = if (home) Modifier else Modifier.background(c.bg)
-    Box(Modifier.fillMaxWidth().then(background)) {
-        if (home) RevoGlassCard(Modifier.matchParentSize(), glass = RevoGlass.Bar,
-            shape = RectangleShape, maxOffset = 0.dp) {}
-        Column(Modifier.fillMaxWidth().windowInsetsPadding(insets).switchOnSwipe(b, gesture)) {
-            HorizontalDivider(color = c.hairline, thickness = Dp.Hairline)
-            Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = if (flat) 6.dp else 12.dp),
-                if (flat) Arrangement.Start else Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Navigation(b)
-                if (flat) AddressField(b, Modifier.weight(1f).padding(horizontal = 8.dp))
-                if (home) NewTab(b) else Share(b)
-                Control(Symbol.Book, "书签", longLabel = "历史记录", longPress = { b.panel = Panel.History }) {
-                    b.panel = Panel.Bookmarks
-                }
-                Control(Symbol.Tabs, "标签侧栏，${b.tabs.size} 个标签", longLabel = "标签管理",
-                    longPress = { b.panel = Panel.TabManager }) { b.panel = Panel.Tabs }
-            }
+internal fun PhoneBar(b: Browser, flat: Boolean, floating: Boolean, gesture: TabGesture,
+                      visible: Boolean, modifier: Modifier) {
+    val motion = RevoTheme.motion
+    AnimatedVisibility(visible, modifier,
+        enter = slideInVertically(motion.timing(210)) { it },
+        exit = slideOutVertically(motion.timing(165, leaving = true)) { it }) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (floating) AddressField(b, Modifier.widthIn(max = 600.dp).fillMaxWidth().height(FloatingAddressHeight)
+                .padding(horizontal = 18.dp, vertical = 12.dp).switchOnSwipe(b, gesture), raised = true)
+            PhoneActions(b, flat, gesture)
         }
     }
 }
 
 @Composable
-internal fun TabletBar(b: Browser) {
+private fun PhoneActions(b: Browser, flat: Boolean, gesture: TabGesture) {
+    val home = b.tab.url.isBlank()
+    val surface = if (home) Color.Unspecified else if (RevoTheme.current.dark) Color(0xff383941) else Color.White
+    val tint = when {
+        !home || !b.look.wallpaper -> RevoTheme.colors.accent
+        b.look.scene == Scene.Tide && !RevoTheme.current.dark -> Color(0xff122039)
+        else -> Color.White
+    }
+    CompositionLocalProvider(LocalControlSurface provides surface, LocalContentColor provides tint) {
+        Row(Modifier.fillMaxWidth().height(PhoneBarHeight).switchOnSwipe(b, gesture)
+            .padding(horizontal = if (flat) 6.dp else 12.dp),
+            if (flat) Arrangement.Start else Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Navigation(b)
+            if (flat) AddressField(b, Modifier.weight(1f).padding(horizontal = 8.dp), raised = true)
+            if (home) NewTab(b) else Share(b)
+            Control(Symbol.Book, "书签", longLabel = "历史记录", longPress = { b.panel = Panel.History }) {
+                b.panel = Panel.Bookmarks
+            }
+            Control(Symbol.Tabs, "标签侧栏，${b.tabs.size} 个标签", longLabel = "标签管理",
+                longPress = { b.panel = Panel.TabManager }) { b.panel = Panel.Tabs }
+        }
+    }
+}
+
+@Composable
+internal fun TabletBar(b: Browser) = CompositionLocalProvider(LocalContentColor provides RevoTheme.colors.accent) {
     val page = b.tab
     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp, start = 5.dp, end = 5.dp),
         verticalAlignment = Alignment.CenterVertically) {

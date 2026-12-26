@@ -35,6 +35,14 @@ class TabNavigationTest {
         assertTrue(useSidebar(914f, 1293f))
     }
 
+    @Test fun verticalPageSwipesExposeThePageAndRestoreControls() {
+        assertEquals(true, hidePhoneControls(4f, -36f, 36f))
+        assertEquals(false, hidePhoneControls(-4f, 36f, 36f))
+        assertNull(hidePhoneControls(0f, -35f, 36f))
+        assertNull(hidePhoneControls(74f, 40f, 36f))
+        assertNull(hidePhoneControls(-40f, -40f, 36f))
+    }
+
     @Test fun endingLoadReleasesFirstPaintMask() {
         val tab = Tab(Space("Personal"))
         tab.awaitingPaint = true
