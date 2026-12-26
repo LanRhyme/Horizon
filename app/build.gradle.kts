@@ -30,8 +30,8 @@ android {
         applicationId = "top.lanrhyme.horizon"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.5.1"
+        versionCode = 7
+        versionName = "0.6.0"
         buildConfigField("String", "FXA_CLIENT_ID", "\"$fxaClient\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -67,6 +67,7 @@ android {
 dependencies {
     implementation("androidx.activity:activity-compose:1.12.4")
     implementation("io.github.reverienook:revo-ui:0.1.1")
+    implementation("dev.chrisbanes.haze:haze:1.7.2")
     implementation("androidx.compose.material3:material3:1.4.0")
     implementation("androidx.compose.material:material-icons-extended-android:1.7.8")
     implementation("org.mozilla.geckoview:geckoview-omni:157.0.20261005135250")

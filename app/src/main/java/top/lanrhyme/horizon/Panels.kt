@@ -26,10 +26,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import dev.chrisbanes.haze.*
 import top.reverienook.revo.ui.*
 
+private val Panel?.frosted get() = this == Panel.Search || this == Panel.Tabs || this == Panel.Tools
+
 @Composable
-fun PanelHost(b: Browser, wide: Boolean, visible: Boolean) {
+internal fun PanelHost(b: Browser, wide: Boolean, visible: Boolean, content: @Composable (Modifier) -> Unit) {
     val target = b.panel.takeIf { visible }
     val motion = RevoTheme.motion
     val scrim = RevoTheme.colors.scrim
@@ -60,7 +63,13 @@ fun PanelHost(b: Browser, wide: Boolean, visible: Boolean) {
             progress.animateTo(1f, motion.timing(duration))
         }
     }
+    // Only record the browser behind an open translucent panel. Never include
+    // the dim layer, the panel itself, or a private page in the blur source.
+    val glass = if ((target.frosted || shown.frosted) && !b.tab.privateMode &&
+        RevoTheme.current.blurEnabled && RevoTheme.supportsBlur) rememberHazeState(blurEnabled = true) else null
+    content(if (glass == null) Modifier else Modifier.hazeSource(glass))
     if (!visible && shown == null && darkness == 0f) return
+    // The scrim owns the whole window. Only the panel avoids bars and the keyboard.
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.matchParentSize().drawBehind { drawRect(scrim.copy(alpha = darkness)) }
             .clickable(interactionSource = null, indication = null) { if (visible) b.dismissPanel() })
@@ -71,7 +80,7 @@ fun PanelHost(b: Browser, wide: Boolean, visible: Boolean) {
         val tools = wide && panel == Panel.Tools
         val pivot = when {
             tools -> TransformOrigin(if (right) 1f else 0f, 0f)
-            search -> TransformOrigin(.5f, 0f)
+            search -> TransformOrigin(.5f, if (wide) 0f else 1f)
             else -> TransformOrigin.Center
         }
         val transform = Modifier.graphicsLayer {
@@ -83,7 +92,7 @@ fun PanelHost(b: Browser, wide: Boolean, visible: Boolean) {
             } else {
                 alpha = amount
                 translationY = when {
-                    search -> -8.dp.toPx()
+                    search -> if (wide) -8.dp.toPx() else 16.dp.toPx()
                     !wide -> 28.dp.toPx()
                     tools -> 0f
                     else -> 10.dp.toPx()
@@ -93,7 +102,7 @@ fun PanelHost(b: Browser, wide: Boolean, visible: Boolean) {
                 scaleY = scaleX
             }
         }
-        Panels(b, wide, panel, transform)
+        Panels(b, wide, panel, transform, glass)
         if (target != panel) Box(Modifier.matchParentSize().pointerInput(Unit) {
             awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
         })
@@ -103,7 +112,7 @@ fun PanelHost(b: Browser, wide: Boolean, visible: Boolean) {
 private val Panel?.isLibrary get() = this == Panel.History || this == Panel.Bookmarks
 
 @Composable
-private fun Panels(b: Browser, wide: Boolean, panel: Panel, modifier: Modifier) {
+private fun Panels(b: Browser, wide: Boolean, panel: Panel, modifier: Modifier, glass: HazeState?) {
     val c = RevoTheme.colors
     val search = panel == Panel.Search
     val drawer = panel == Panel.Tabs
@@ -127,22 +136,31 @@ private fun Panels(b: Browser, wide: Boolean, panel: Panel, modifier: Modifier) 
     val width = when {
         settings -> 960.dp
         search -> 650.dp
-        drawer -> 310.dp
+        drawer -> if (wide) 310.dp else 384.dp
         tools || panel == Panel.Site -> 376.dp
         panel == Panel.Extensions -> 720.dp
         else -> 590.dp
     }
     val align = when {
         drawer -> if (b.look.right) Alignment.CenterEnd else Alignment.CenterStart
-        search -> Alignment.TopCenter
+        search && wide -> Alignment.TopCenter
         tools && wide -> if (b.look.right) Alignment.TopEnd else Alignment.TopStart
         wide -> Alignment.Center
         else -> Alignment.BottomCenter
     }
     val shape = RevoSmoothCornerShape(RevoTheme.corners.dialog)
     val color = if (drawer) androidx.compose.ui.graphics.lerp(c.bg, b.look.scene.seed, .12f) else c.bg
+    val fill = if (glass != null && panel.frosted) {
+        val alpha = if (b.tab.url.isNotEmpty()) .82f else if (drawer) .72f else .65f
+        val style = remember(color, c.bg, alpha) {
+            HazeStyle(backgroundColor = c.bg, tint = HazeTint(color.copy(alpha = alpha)),
+                blurRadius = 30.dp, noiseFactor = .025f)
+        }
+        Modifier.hazeEffect(state = glass, style = style)
+    } else Modifier.background(color)
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), align) {
         val gap = if (wide) 18.dp else 6.dp
+        val shortSearch = search && maxHeight < 214.dp
         val surface = when {
             search -> Modifier.heightIn(max = 475.dp)
             tools -> Modifier.heightIn(max = 650.dp)
@@ -152,15 +170,16 @@ private fun Panels(b: Browser, wide: Boolean, panel: Panel, modifier: Modifier) 
         }
         // Keep the search field anchored while the keyboard animates, including
         // when the remaining height crosses the desktop/phone layout threshold.
-        val top = if (search) (maxHeight - 240.dp).coerceIn(0.dp, if (wide) 44.dp else 12.dp) else 0.dp
+        val top = if (search && wide) (maxHeight - 240.dp).coerceIn(0.dp, 44.dp) else 0.dp
         Column(Modifier.padding(top = top).padding(if (drawer) 4.dp else gap).then(modifier)
             .semantics { paneTitle = if (search) "搜索" else if (drawer) "标签侧栏" else title }
-            .widthIn(max = width).fillMaxWidth().then(surface)
+            .then(if (drawer && !wide) Modifier.width(minOf(width, maxWidth * .91f))
+                else Modifier.widthIn(max = width).fillMaxWidth()).then(surface)
             // revoDialogSurface includes an entrance animation. Use its shape and
             // border here so the host alone owns the transform, including on reversal.
-            .shadow(18.dp, shape, clip = false).clip(shape).background(color).glassBorder(shape)
+            .shadow(18.dp, shape, clip = false).clip(shape).then(fill).glassBorder(shape)
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
-            .padding(if (drawer) 0.dp else if (wide) 18.dp else 12.dp)) {
+            .padding(if (drawer) 0.dp else if (shortSearch) 6.dp else if (wide) 18.dp else 12.dp)) {
             if (!search && !drawer) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RevoSettingHeader(title, Modifier.weight(1f))
@@ -178,8 +197,8 @@ private fun Panels(b: Browser, wide: Boolean, panel: Panel, modifier: Modifier) 
                 Panel.Privacy -> PrivacyPanel(b)
                 Panel.Passwords -> PasswordPanel(b.sync.passwords)
                 Panel.Account -> AccountPanel(b)
-                Panel.Search -> Search(b)
-                Panel.Tabs -> Sidebar(b, rail = false, drawer = true)
+                Panel.Search -> Search(b, shortSearch, bottom = !wide)
+                Panel.Tabs -> if (wide) Sidebar(b, rail = false, drawer = true) else PhoneTabs(b)
                 Panel.History, Panel.Bookmarks -> LibraryPanel(b, panel == Panel.History)
                 Panel.Settings, Panel.Customize -> BrowserSettings(b, wide, panel == Panel.Customize)
                 Panel.Essentials -> EssentialsPanel(b)
@@ -203,28 +222,52 @@ fun LinkRow(link: Link, open: () -> Unit, trailing: @Composable () -> Unit = {})
 }
 
 @Composable
-private fun Search(b: Browser) {
+private fun ColumnScope.Search(b: Browser, compact: Boolean, bottom: Boolean) {
     var query by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        RevoSearchBar(query, { query = it }, "搜索或输入网址", "清空", Modifier.weight(1f).focusRequester(focus),
-            onSearch = { if (it.isNotBlank()) b.navigate(it) })
-        if (query.isBlank()) ChromeAction(Icons.Rounded.Close, "关闭", click = b::dismissPanel)
-        else ChromeAction(Icons.Rounded.ArrowOutward, "访问", tint = RevoTheme.colors.accent) { b.navigate(query) }
-    }
-    Spacer(Modifier.height(10.dp))
     val options = b.options
     val privateMode = b.tab.privateMode
     val engines = options.engines
     val selected = options.effective(b.engine, privateMode)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        RevoSegmentedBar(engines.map { if (it == Engine.DuckDuckGo) "Duck" else it.label },
-            engines.indexOf(selected), { index ->
-                val engine = engines[index]
-                if (privateMode) options.choosePrivate(engine) else b.searchWith(engine)
-            }, Modifier.weight(1f))
-        ChromeAction(Icons.Outlined.Tune, "搜索设置", size = 38.dp) { b.panel = Panel.SearchSettings }
+    fun choose(engine: Engine) {
+        if (privateMode) options.choosePrivate(engine) else b.searchWith(engine)
+    }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    @Composable fun Field() {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            RevoSearchBar(query, { query = it }, "搜索或输入网址", "清空", Modifier.weight(1f).focusRequester(focus),
+                onSearch = { if (it.isNotBlank()) b.navigate(it) })
+            if (compact) Box {
+                var menu by remember { mutableStateOf(false) }
+                RevoTextButton({ menu = true }) {
+                    Text(if (selected == Engine.DuckDuckGo) "Duck" else selected.label)
+                    RevoChevronIcon(menu)
+                }
+                RevoDropdownMenu(menu, { menu = false }) {
+                    engines.forEach { engine ->
+                        RevoDropdownMenuItem(engine.label, { menu = false; choose(engine) }, selected = engine == selected)
+                    }
+                    RevoDropdownMenuItem("搜索设置", { menu = false; b.panel = Panel.SearchSettings })
+                }
+            }
+            if (query.isBlank()) ChromeAction(Icons.Rounded.Close, "关闭", click = b::dismissPanel)
+            else ChromeAction(Icons.Rounded.ArrowOutward, "访问", tint = RevoTheme.colors.accent) { b.navigate(query) }
+        }
+    }
+    @Composable fun Engines() {
+        if (!compact) {
+            if (!bottom) Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RevoSegmentedBar(engines.map { if (it == Engine.DuckDuckGo) "Duck" else it.label },
+                    engines.indexOf(selected), { choose(engines[it]) }, Modifier.weight(1f))
+                ChromeAction(Icons.Outlined.Tune, "搜索设置", size = 38.dp) { b.panel = Panel.SearchSettings }
+            }
+            if (bottom) Spacer(Modifier.height(10.dp))
+        }
+    }
+    if (!bottom) {
+        Field()
+        Engines()
     }
     val q = query.trim()
     val matching = if (!options.tabs) emptyList() else b.tabs.asSequence()
@@ -236,7 +279,7 @@ private fun Search(b: Browser) {
     val suggestions = (bookmarks.asSequence() + history.asSequence())
         .filter { it.url.trimEnd('/') !in openUrls && !it.url.isAccountFlow() && it.matches(q) }
         .distinctBy { it.url.trimEnd('/') }.take(12).toList()
-    LazyColumn {
+    LazyColumn(Modifier.weight(1f, fill = false), reverseLayout = bottom) {
         if (q.isBlank() && b.tab.url.isNotBlank()) {
             item {
                 LinkRow(b.tab.link, { query = b.tab.url }) {
@@ -247,7 +290,7 @@ private fun Search(b: Browser) {
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (q.isNotEmpty()) item {
+        if (q.isNotEmpty() && (!compact || matching.isEmpty() && suggestions.isEmpty())) item {
             RevoListItem(q, Modifier.revoHover().clickable { b.navigate(q) },
                 leadingContent = { Icon(Icons.Rounded.Search, null, tint = RevoTheme.colors.accent) })
         }
@@ -255,6 +298,10 @@ private fun Search(b: Browser) {
             LinkRow(page.link, { b.select(page) }) { RevoBadge("切换标签", dense = true) }
         }
         items(suggestions) { link -> LinkRow(link, { b.navigate(link.url) }) }
+    }
+    if (bottom) {
+        Engines()
+        Field()
     }
 }
 

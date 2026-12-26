@@ -143,6 +143,8 @@ private fun SidebarSettings(look: BrowserLook) {
         }
         item { RevoSettingSwitch("仅显示标签图标", look.collapsed, { look.collapsed = it }, summary = "在宽屏窗口中折叠侧栏") }
         item { RevoSettingSwitch("紧凑标签行距", look.dense, { look.dense = it }) }
+        item { RevoSettingSwitch("横滑工具栏切换标签", look.swipeTabs, { look.swipeTabs = it },
+            summary = "手机上向左滑到下一个标签，向右返回上一个") }
         item { RevoSettingSwitch("显示底部资料库入口", look.showFooter, { look.showFooter = it }) }
         item { RevoSettingSwitch("显示常用网站", look.essentials, { look.essentials = it }) }
     }

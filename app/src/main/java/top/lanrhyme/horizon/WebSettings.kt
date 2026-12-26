@@ -114,6 +114,6 @@ fun StyleSettings(look: BrowserLook) {
         }
         item { RevoSettingSwitch("专注模式下隐藏系统栏", look.immersive, { look.immersive = it },
             summary = "从屏幕边缘滑入可临时显示系统栏") }
-        item { RevoSettingSwitch("窄屏地址栏放在底部", look.bottomAddress, { look.bottomAddress = it }) }
+        item { RevoSettingSwitch("手机网页地址栏放在底部", look.bottomAddress, { look.bottomAddress = it }) }
     }
 }

@@ -41,7 +41,7 @@ fun ChromeAction(icon: ImageVector, label: String, enabled: Boolean = true, size
     }
 }
 
-private val Tab.caption get() = when {
+internal val Tab.caption get() = when {
     url.isNotEmpty() -> link.title
     privateMode -> "隐私浏览"
     else -> "新标签页"
@@ -166,7 +166,7 @@ fun Sidebar(b: Browser, rail: Boolean, drawer: Boolean = false) {
 @Composable
 fun ReloadAction(b: Browser) {
     val page = b.tab
-    if (page.progress < 100) ChromeAction(Icons.Rounded.Close, "停止加载") { page.session?.stop() }
+    if (page.loading) ChromeAction(Icons.Rounded.Close, "停止加载") { page.session?.stop(); page.endLoad() }
     else ChromeAction(Icons.Rounded.Refresh, "刷新", page.url.isNotEmpty()) {
         if (page.error) b.reload() else page.session?.reload()
     }
@@ -231,7 +231,8 @@ private fun FooterItem(title: String, icon: ImageVector, dense: Boolean, onClick
 }
 
 @Composable
-private fun TabGroup(b: Browser, pages: List<Tab>, rail: Boolean, modifier: Modifier) {
+internal fun TabGroup(b: Browser, pages: List<Tab>, rail: Boolean, modifier: Modifier,
+    mobile: Boolean = false, filtering: Boolean = false) {
     val state = rememberLazyGridState()
     val active = pages.indexOf(b.tab)
     val motion = RevoTheme.motion
@@ -248,7 +249,8 @@ private fun TabGroup(b: Browser, pages: List<Tab>, rail: Boolean, modifier: Modi
     var opened by remember(space, rail, b.tab.id) { mutableStateOf<Pair<String, RevoSwipeSide>?>(null) }
     Box(modifier) {
         RevoReorderable(pages, { it.id }, { from, to -> b.move(pages, from, to) },
-            if (pages.firstOrNull()?.pinned == true) Modifier else Modifier.fillMaxHeight(), state = state) { page, held ->
+            if (pages.firstOrNull()?.pinned == true) Modifier else Modifier.fillMaxHeight(),
+            state = state, enabled = !filtering) { page, held ->
             val c = RevoTheme.colors
             val current = page === b.tab
             val caption = if (page.privateMode && !b.tab.privateMode && b.look.hidePrivate) "隐私浏览" else page.caption
@@ -269,7 +271,7 @@ private fun TabGroup(b: Browser, pages: List<Tab>, rail: Boolean, modifier: Modi
                 enabled = !rail, modifier = Modifier.padding(vertical = if (dense) 1.dp else 2.dp),
                 start = RevoSwipeOption(pinLabel) { b.pin(page) },
                 end = RevoSwipeOption("关闭", destructive = true) { b.close(page) }) {
-                Row(Modifier.fillMaxWidth().height(if (dense) 38.dp else 46.dp)
+                Row(Modifier.fillMaxWidth().height(if (mobile) { if (dense) 48.dp else 62.dp } else if (dense) 38.dp else 46.dp)
                     .graphicsLayer { scaleX = scale; scaleY = scale }.clip(shape)
                     .drawBehind {
                         drawRect(fill)
@@ -287,17 +289,25 @@ private fun TabGroup(b: Browser, pages: List<Tab>, rail: Boolean, modifier: Modi
                     Box(Modifier.width(44.dp).fillMaxHeight(), Alignment.Center) {
                         if (page.sleeping) {
                             Icon(Icons.Outlined.Bedtime, "休眠中", Modifier.size(18.dp), tint = c.icon)
-                        } else if (page.progress < 100) RevoCircularProgressIndicator(modifier = Modifier.size(17.dp))
+                        } else if (page.loading) RevoCircularProgressIndicator(modifier = Modifier.size(17.dp))
                         else SiteMark(page.url, if (dense) 18.dp else 21.dp, privateMode = page.privateMode)
                     }
                     if (!rail) {
-                        Text(caption, Modifier.weight(1f), color = if (current) c.text else c.text.copy(.84f),
-                            fontSize = 14.sp, fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Column(Modifier.weight(1f)) {
+                            Text(caption, color = if (current) c.text else c.text.copy(.84f),
+                                fontSize = if (mobile) 15.sp else 14.sp, fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (mobile && !dense && page.url.isNotEmpty()) {
+                                val secondary = if (page.privateMode) "隐私标签"
+                                    else page.url.toUri().host.orEmpty().removePrefix("www.")
+                                Text(secondary, fontSize = 12.sp, color = c.subText,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                         if (page.pinned || (current && page.url.isNotEmpty())) ChromeAction(
                             if (page.pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin, pinLabel,
-                            size = 34.dp, tint = if (page.pinned) c.accent else c.icon) { b.pin(page) }
-                        if (!page.pinned) ChromeAction(Icons.Rounded.Close, "关闭标签", size = 34.dp, tint = c.icon) { b.close(page) }
+                            size = if (mobile) 44.dp else 34.dp, tint = if (page.pinned) c.accent else c.icon) { b.pin(page) }
+                        if (!page.pinned) ChromeAction(Icons.Rounded.Close, "关闭标签", size = if (mobile) 44.dp else 34.dp, tint = c.icon) { b.close(page) }
                         Spacer(Modifier.width(4.dp))
                     }
                 }

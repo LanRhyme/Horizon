@@ -86,8 +86,9 @@ fun Pages(b: Browser, wide: Boolean, framed: Boolean) {
                                     action = { RevoButton({ b.select(page); b.reload() }) { Text("重新加载") } })
                                 session != null -> EmbeddedPage(session, overlay = true)
                             }
-                            if (page.progress < 100 && !page.error)
-                                RevoLinearProgressIndicator(page.progress / 100f, Modifier.height(3.dp))
+                            if (!page.error && !page.fullscreen && session != null) {
+                                PageLoadOverlay(page, session, b.panel == Panel.None)
+                            }
                         }
                     }
                 }

@@ -31,6 +31,22 @@ class Tab(space: Space, val id: String = UUID.randomUUID().toString(), val priva
     var forward by mutableStateOf(false)
     var progress by mutableIntStateOf(100)
     var error by mutableStateOf(false)
+    val loading by derivedStateOf { progress < 100 && !error }
+    var paintCount by mutableIntStateOf(0)
+        internal set
+    var awaitingPaint by mutableStateOf(false)
+        internal set
+
+    internal fun updateProgress(value: Int) {
+        // Keep a single navigation monotonic. Only a document stop can finish it.
+        if (progress < 100) progress = value.coerceIn(progress, 99)
+    }
+
+    internal fun endLoad() {
+        awaitingPaint = false
+        progress = 100
+    }
+
     var fullscreen by mutableStateOf(false)
     var session by mutableStateOf<GeckoSession?>(null)
     internal val memory = TabMemory()
@@ -365,7 +381,7 @@ class Browser(private val app: Application) : AndroidViewModel(app) {
         val session = page.session
         page.session = null
         page.memory.clear()
-        page.progress = 100
+        page.endLoad()
         page.back = false
         page.forward = false
         page.fullscreen = false
@@ -418,6 +434,8 @@ class Browser(private val app: Application) : AndroidViewModel(app) {
     }
 
     private fun createSession(page: Tab): GeckoSession {
+        page.awaitingPaint = true
+        page.progress = 0
         val session = GeckoSession(GeckoSessionSettings.Builder().usePrivateMode(page.privateMode).build())
         page.configure(session.settings, tracking)
         session.navigationDelegate = object : GeckoSession.NavigationDelegate {
@@ -436,7 +454,7 @@ class Browser(private val app: Application) : AndroidViewModel(app) {
 
             override fun onLoadError(session: GeckoSession, uri: String?, error: WebRequestError): GeckoResult<String>? {
                 page.error = true
-                page.progress = 100
+                page.endLoad()
                 return null
             }
 
@@ -445,28 +463,49 @@ class Browser(private val app: Application) : AndroidViewModel(app) {
                 return GeckoResult.fromValue(newSessionTab(uri, page.space, page.privateMode))
             }
         }
+        // Gecko opens a blank document before the requested URL. Its stop must
+        // neither uncover the blank surface nor insert a phantom history entry.
+        var initialBlank = false
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onSessionStateChange(session: GeckoSession, state: GeckoSession.SessionState) {
                 if (page.session === session && !page.privateMode) page.memory.state = state
             }
 
             override fun onPageStart(session: GeckoSession, url: String) {
+                if (session !== page.session) return
+                initialBlank = page.awaitingPaint && !URLUtil.isNetworkUrl(url) && URLUtil.isNetworkUrl(page.url)
+                if (initialBlank) return
                 page.memory.backgrounded()
                 if (page == tab) {
                     permissions.cancel()
                     addons.active(session, true)
                 }
-                page.progress = 0
+                // Progress on a new session may arrive before onPageStart.
+                if (!page.awaitingPaint) page.progress = 0
                 page.error = false
             }
-            override fun onProgressChange(session: GeckoSession, progress: Int) { page.progress = progress }
+            override fun onProgressChange(session: GeckoSession, progress: Int) {
+                if (page.session === session && !initialBlank) page.updateProgress(progress)
+            }
             override fun onPageStop(session: GeckoSession, success: Boolean) {
-                page.progress = 100
+                if (session !== page.session) return
+                if (initialBlank) {
+                    initialBlank = false
+                    return
+                }
+                page.endLoad()
                 if (success && !page.reading && !page.privateMode && !page.error && page.url.webUrl().isNotBlank()) library.history.update(page.link)
                 workspace.save()
             }
         }
         session.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onFirstContentfulPaint(session: GeckoSession) {
+                if (session === page.session && !initialBlank) {
+                    page.paintCount++
+                    page.awaitingPaint = false
+                }
+            }
+
             override fun onContextMenu(session: GeckoSession, screenX: Int, screenY: Int,
                 element: GeckoSession.ContentDelegate.ContextElement) {
                 if (page != tab || panel != Panel.None) return

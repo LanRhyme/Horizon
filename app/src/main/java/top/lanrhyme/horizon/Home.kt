@@ -41,6 +41,10 @@ fun Home(b: Browser, wide: Boolean) {
     val look = b.look
     val dark = RevoTheme.current.dark
     val ink = if (!look.wallpaper) RevoTheme.colors.text else if (dark) Color(0xfff3f4ff) else Color(0xff213857)
+    if (!wide && !b.compact) {
+        PhoneHome(b, ink)
+        return
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val small = maxWidth < 530.dp
         val shallow = maxHeight < 510.dp
@@ -73,7 +77,8 @@ fun Home(b: Browser, wide: Boolean) {
                 }
             }
             if (showSites) {
-                Shortcuts(b, if (sidebarSites) b.workspace.essentials else emptyList(), ink, small)
+                Spacer(Modifier.height(18.dp))
+                Shortcuts(b, sidebarSites, !wide, ink, if (small) 4 else 6, 1)
             }
         }
         Box(Modifier.align(Alignment.BottomEnd).padding(if (small) 12.dp else 20.dp)) {
@@ -85,31 +90,84 @@ fun Home(b: Browser, wide: Boolean) {
 }
 
 @Composable
-private fun Shortcuts(b: Browser, essential: List<Link>, ink: Color, small: Boolean) {
+private fun PhoneHome(b: Browser, ink: Color) {
+    val look = b.look
+    val privateMode = b.tab.privateMode
+    val c = RevoTheme.colors
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+        val landscape = maxWidth >= 490.dp && maxHeight < 450.dp
+        val showSites = look.shortcuts && !privateMode && maxHeight >= 184.dp
+        val showClock = look.clock && !privateMode && (landscape || maxHeight >= 355.dp || !showSites)
+        val columns = if (maxWidth < 318.dp || LocalDensity.current.fontScale > 1.3f) 3 else 4
+        val rows = if (maxHeight >= 485.dp && !landscape) 2 else 1
+        val clockWidth = if (landscape) (maxWidth * .36f).coerceAtMost(280.dp) else maxWidth
+        val gap = (maxHeight * .06f).coerceIn(12.dp, 42.dp)
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { SpacePicker(b, false) }
+            ChromeAction(Icons.Outlined.Tune, "自定义首页", size = 46.dp, tint = ink) { b.panel = Panel.Customize }
+        }
+        @Composable fun Sites() {
+            RevoGlassCard(Modifier.widthIn(max = 366.dp).fillMaxWidth(), maxOffset = 0.dp,
+                shape = RevoTheme.corners.smoothShape(27.dp)) {
+                Box(Modifier.padding(horizontal = 8.dp, vertical = 10.dp)) {
+                    Shortcuts(b, false, true, c.text, columns, rows)
+                }
+            }
+        }
+        when {
+            privateMode -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Outlined.VisibilityOff, null, Modifier.size(44.dp), tint = ink)
+                Text("隐私浏览", Modifier.padding(top = 10.dp), color = ink, fontSize = 24.sp, fontWeight = FontWeight.Medium)
+            }
+            landscape -> Row(Modifier.align(Alignment.Center).padding(top = 32.dp),
+                horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (showClock) Column(Modifier.width(clockWidth), horizontalAlignment = Alignment.CenterHorizontally) {
+                    HomeClock(look, ink, clockWidth)
+                }
+                if (showSites) Sites()
+            }
+            else -> Column(Modifier.align(Alignment.Center).offset(y = if (maxHeight > 500.dp) -gap else 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                if (showClock) HomeClock(look, ink, clockWidth)
+                if (showClock && showSites) Spacer(Modifier.height(gap))
+                if (showSites) Sites()
+            }
+        }
+    }
+}
+
+@Composable
+private fun Shortcuts(b: Browser, sidebarSites: Boolean, phone: Boolean, ink: Color, columns: Int, rows: Int) {
     val bookmarks = b.library.bookmarks.links
-    val sites = remember(bookmarks, essential, small) {
-        val shown = essential.map { it.url.trimEnd('/') }.toSet()
-        (bookmarks.asSequence() + defaultSites.asSequence())
+    val essential = b.workspace.essentials
+    val sites = remember(bookmarks, essential, sidebarSites, phone, columns, rows) {
+        val shown = if (sidebarSites) essential.map { it.url.trimEnd('/') }.toSet() else emptySet()
+        val first = if (phone) essential.asSequence() else emptySequence()
+        (first + bookmarks.asSequence() + defaultSites.asSequence())
             .filterNot { it.url.trimEnd('/') in shown }
-            .distinctBy { it.url.trimEnd('/') }.take(if (small) 4 else 6).toList()
+            .distinctBy { it.url.trimEnd('/') }.take(columns * rows).toList()
     }
     if (sites.isEmpty()) return
     val dark = RevoTheme.current.dark
-    val textStyle = TextStyle(shadow = Shadow(
+    val textStyle = TextStyle(shadow = if (phone) null else Shadow(
         if (dark) Color.Black.copy(.5f) else Color.White.copy(.6f), blurRadius = 7f),
         fontSize = 12.sp, fontWeight = FontWeight.Medium)
-    Spacer(Modifier.height(18.dp))
     SwapContent(sites, Modifier.fillMaxWidth()) { shortcuts ->
-        Row(Modifier.wrapContentWidth().widthIn(max = (shortcuts.size * 83).dp).fillMaxWidth(), Arrangement.Center) {
+        Column(Modifier.wrapContentWidth().widthIn(max = (minOf(columns, shortcuts.size) * 83).dp).fillMaxWidth()) {
             val shape = RevoTheme.corners.smoothShape(16.dp)
-            shortcuts.forEach { item ->
-                key(item.url) {
-                    Column(Modifier.weight(1f).siteAction(shape) { b.openSite(item) }.padding(vertical = 7.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally) {
-                        SiteMark(item.url, if (small) 42.dp else 46.dp, tile = true)
-                        Text(item.title, Modifier.padding(top = 7.dp, start = 2.dp, end = 2.dp), color = ink,
-                            style = textStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            shortcuts.chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth()) {
+                    row.forEach { item ->
+                        key(item.url) {
+                            Column(Modifier.weight(1f).siteAction(shape) { b.openSite(item) }.padding(vertical = 7.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally) {
+                                SiteMark(item.url, if (phone || columns < 6) 42.dp else 46.dp, tile = true)
+                                Text(item.title, Modifier.padding(top = 7.dp, start = 2.dp, end = 2.dp), color = ink,
+                                    style = textStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                     }
+                    repeat(minOf(columns, shortcuts.size) - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
