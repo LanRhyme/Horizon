@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Horizon</string>
+    <string name="shortcut_tab">新建标签页</string>
+    <string name="shortcut_private">新建隐私标签页</string>
 </resources>

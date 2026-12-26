@@ -1,0 +1,10 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="new" android:shortcutShortLabel="@string/shortcut_tab" android:icon="@drawable/shortcut_new">
+        <intent android:action="top.lanrhyme.horizon.NEW_TAB"
+            android:targetPackage="top.lanrhyme.horizon" android:targetClass="top.lanrhyme.horizon.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="private" android:shortcutShortLabel="@string/shortcut_private" android:icon="@drawable/shortcut_private">
+        <intent android:action="top.lanrhyme.horizon.PRIVATE_TAB"
+            android:targetPackage="top.lanrhyme.horizon" android:targetClass="top.lanrhyme.horizon.MainActivity" />
+    </shortcut>
+</shortcuts>

@@ -21,17 +21,29 @@ import java.util.Date
 
 @Composable
 fun EmbeddedPage(session: GeckoSession, modifier: Modifier = Modifier, overlay: Boolean = false) {
-    AndroidView(
-        factory = { GeckoView(it).apply { if (overlay) setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW) } },
-        modifier = modifier.fillMaxSize(),
-        onRelease = { it.releaseSession() },
-        update = {
-            if (it.session !== session) {
-                it.releaseSession()
-                it.setSession(session)
+    val activity = androidx.activity.compose.LocalActivity.current as? MainActivity
+    // A TextureView can lose its surface while DocumentsUI or another activity covers us.
+    // Rebind the live GeckoSession to a fresh view after a stop, without reloading the page.
+    key(activity?.displayEpoch) {
+        AndroidView(
+            factory = { context ->
+                GeckoView(context).apply {
+                    if (overlay) setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW)
+                    setOnKeyListener { _, code, event ->
+                        event.isCtrlPressed && activity?.onKeyShortcut(code, event) == true
+                    }
+                }
+            },
+            modifier = modifier.fillMaxSize(),
+            onRelease = { it.releaseSession() },
+            update = {
+                if (it.session !== session) {
+                    it.releaseSession()
+                    it.setSession(session)
+                }
             }
-        }
-    )
+        )
+    }
 }
 
 @Composable

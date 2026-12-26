@@ -34,7 +34,7 @@ class Tab(space: Space, val id: String = UUID.randomUUID().toString(), val priva
     var fullscreen by mutableStateOf(false)
     var session by mutableStateOf<GeckoSession?>(null)
     internal val memory = TabMemory()
-    val sleeping get() = session == null && memory.state != null
+    val sleeping get() = session == null && memory.hasSnapshot
     val link get() = Link(title.ifBlank { url.toUri().host ?: url }, url)
 
     fun configure(settings: GeckoSessionSettings, tracking: Boolean) = with(settings) {
@@ -317,7 +317,7 @@ class Browser(private val app: Application) : AndroidViewModel(app) {
     fun sleepBackground() = sleepTabs(manual = true)
 
     private fun eligible(page: Tab) = !downloads.busy &&
-        page.session != null && page.memory.state != null && page.maySleep(tab, split)
+        page.session != null && page.memory.hasSnapshot && page.maySleep(tab, split)
 
     private fun sleepTabs(manual: Boolean) {
         if (sleepTask?.isActive == true) {

@@ -24,6 +24,7 @@
                 <data android:scheme="https"/>
                 <data android:scheme="http"/>
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>
         </activity>
     </application>
 </manifest>

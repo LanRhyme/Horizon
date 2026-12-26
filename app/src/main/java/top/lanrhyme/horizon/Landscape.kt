@@ -5,6 +5,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -12,6 +13,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import top.reverienook.revo.ui.RevoTheme
+import java.lang.ref.WeakReference
 import kotlin.math.*
 import kotlin.random.Random
 
@@ -41,6 +43,11 @@ private fun lake(scene: Scene, night: Boolean): Lake {
     }
 }
 
+private data class LakeKey(val scene: Scene, val night: Boolean, val width: Int, val height: Int)
+
+// Reuse the last full-size scene between tabs without pinning a large bitmap in memory.
+private var lastLake: Pair<LakeKey, WeakReference<ImageBitmap>>? = null
+
 @Composable
 fun Landscape(scene: Scene, modifier: Modifier) {
     val night = RevoTheme.current.dark
@@ -50,15 +57,26 @@ fun Landscape(scene: Scene, modifier: Modifier) {
     // on the render thread when the sidebar, keyboard or clock changes.
     val image by produceState<ImageBitmap?>(null, bounds, palette) {
         val target = bounds
-        if (target.width > 0 && target.height > 0) value = withContext(Dispatchers.Default) {
-            val scale = min(1f, 2048f / max(target.width, target.height))
-            val width = (target.width * scale).roundToInt().coerceAtLeast(1)
-            val height = (target.height * scale).roundToInt().coerceAtLeast(1)
+        if (target.width < 1 || target.height < 1) return@produceState
+        val scale = min(1f, 2048f / max(target.width, target.height))
+        val width = (target.width * scale).roundToInt().coerceAtLeast(1)
+        val height = (target.height * scale).roundToInt().coerceAtLeast(1)
+        val key = LakeKey(scene, night, width, height)
+        lastLake?.takeIf { it.first == key }?.second?.get()?.let {
+            value = it
+            return@produceState
+        }
+        // Scale the previous frame while resizing instead of allocating a bitmap per frame.
+        if (value != null) delay(100)
+        val rendered = withContext(Dispatchers.Default) {
             val bitmap = ImageBitmap(width, height)
             CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(bitmap),
                 Size(width.toFloat(), height.toFloat())) { paintLake(palette, night) }
+            bitmap.prepareToDraw()
             bitmap
         }
+        if (height >= 400) lastLake = key to WeakReference(rendered)
+        value = rendered
     }
     Canvas(modifier.onSizeChanged { bounds = it }) {
         val rendered = image

@@ -81,7 +81,6 @@ fun Pages(b: Browser, wide: Boolean, framed: Boolean) {
                         Box(Modifier.fillMaxSize()) {
                             val session = page.session
                             when {
-                                page.url.isBlank() -> Home(b, wide)
                                 page.error -> RevoEmptyState("无法加载网页", Modifier.align(Alignment.Center),
                                     description = "请检查网址和网络连接", icon = { Icon(Icons.Rounded.CloudOff, null) },
                                     action = { RevoButton({ b.select(page); b.reload() }) { Text("重新加载") } })

@@ -10,7 +10,14 @@ import kotlin.coroutines.resume
 
 /** In-memory only. SessionState may include history, form values and scroll offsets. */
 internal class TabMemory {
-    var state by mutableStateOf<GeckoSession.SessionState?>(null, referentialEqualityPolicy())
+    // SessionState is Gecko's live history object. The UI only needs to track its availability.
+    var hasSnapshot by mutableStateOf(false)
+        private set
+    var state: GeckoSession.SessionState? = null
+        set(value) {
+            field = value
+            hasSnapshot = value != null
+        }
     private var media by mutableStateOf(false)
     private var recording by mutableStateOf(false)
     val busy get() = media || recording

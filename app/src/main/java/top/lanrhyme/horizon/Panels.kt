@@ -3,6 +3,9 @@ package top.lanrhyme.horizon
 import androidx.core.net.toUri
 import android.content.Intent
 import androidx.compose.foundation.*
+import androidx.compose.animation.*
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.foundation.layout.*
@@ -25,15 +28,46 @@ import org.mozilla.geckoview.GeckoSession
 import top.reverienook.revo.ui.*
 
 @Composable
-fun Panels(b: Browser, wide: Boolean) {
+fun PanelHost(b: Browser, wide: Boolean, visible: Boolean) {
+    var last by remember { mutableStateOf(Panel.None) }
+    val panel = if (visible) b.panel else last
+    val motion = RevoTheme.motion
+    if (visible) SideEffect { last = panel }
+    AnimatedVisibility(visible, enter = fadeIn(motion.colorSpec()), exit = fadeOut(motion.exitTween(125))) {
+        val drawer = panel == Panel.Tabs
+        val tools = panel == Panel.Tools
+        val pivot = when {
+            tools && wide -> TransformOrigin(if (b.look.right) 1f else 0f, 0f)
+            panel == Panel.Search -> TransformOrigin(.5f, 0f)
+            else -> TransformOrigin.Center
+        }
+        val effect = when {
+            drawer -> {
+                val sign = if (b.look.right) 1 else -1
+                Modifier.animateEnterExit(slideInHorizontally(motion.popupSpring()) { it * sign },
+                    slideOutHorizontally(motion.exitTween()) { it * sign })
+            }
+            !wide && panel != Panel.Search -> Modifier.animateEnterExit(
+                slideInVertically(motion.popupSpring()) { it / 4 }, slideOutVertically(motion.exitTween()) { it / 6 })
+            else -> Modifier.animateEnterExit(scaleIn(motion.popupSpring(), .95f, pivot),
+                scaleOut(motion.exitTween(), .97f, pivot))
+        }
+        Panels(b, wide, panel, effect)
+    }
+}
+
+@Composable
+private fun Panels(b: Browser, wide: Boolean, panel: Panel, modifier: Modifier) {
     val c = RevoTheme.colors
-    val panel = b.panel
     val search = panel == Panel.Search
     val drawer = panel == Panel.Tabs
     val tools = panel == Panel.Tools
     val settings = panel == Panel.Settings || panel == Panel.Customize
     val title = when (panel) {
         Panel.Extensions -> b.addons.popup?.let { b.addons.popupTitle } ?: "扩展管理"
+        Panel.Downloads -> "下载"
+        Panel.TabManager -> "标签管理"
+        Panel.SearchSettings -> "搜索"
         Panel.Split -> "选择并排浏览的标签"
         Panel.Site -> "网站信息"
         Panel.Privacy -> "隐私与安全"
@@ -59,7 +93,7 @@ fun Panels(b: Browser, wide: Boolean) {
         wide -> Alignment.Center
         else -> Alignment.BottomCenter
     }
-    BoxWithConstraints(Modifier.fillMaxSize(), align) {
+    BoxWithConstraints(Modifier.fillMaxSize().imePadding(), align) {
         Box(Modifier.matchParentSize().background(c.scrim.copy(alpha = if (tools) .20f else .37f))
             .clickable(interactionSource = null, indication = null, onClick = b::dismissPanel))
         val gap = if (wide) 18.dp else 6.dp
@@ -71,7 +105,9 @@ fun Panels(b: Browser, wide: Boolean) {
             drawer -> Modifier.fillMaxHeight()
             else -> Modifier.heightIn(max = if (settings) 790.dp else 760.dp).fillMaxHeight(if (wide) .9f else .98f)
         }
-        Column(Modifier.padding(if (drawer) 4.dp else gap).widthIn(max = width).fillMaxWidth().then(surface)
+        Column(Modifier.padding(if (drawer) 4.dp else gap).then(modifier)
+            .semantics { paneTitle = if (search) "搜索" else if (drawer) "标签侧栏" else title }
+            .widthIn(max = width).fillMaxWidth().then(surface)
             .revoDialogSurface(containerColor = if (drawer) androidx.compose.ui.graphics.lerp(c.bg, b.look.scene.seed, .12f) else c.bg)
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
             .padding(if (drawer) 0.dp else if (wide) 18.dp else 12.dp)) {
@@ -84,6 +120,9 @@ fun Panels(b: Browser, wide: Boolean) {
             }
             when (panel) {
                 Panel.Extensions -> ExtensionPanel(b)
+                Panel.Downloads -> DownloadsPanel(b)
+                Panel.TabManager -> TabManagerPanel(b)
+                Panel.SearchSettings -> RevoSettingsScrollContainer { SearchSettings(b) }
                 Panel.Split -> SplitPicker(b)
                 Panel.Site -> SitePanel(b)
                 Panel.Privacy -> PrivacyPanel(b)
@@ -125,19 +164,33 @@ private fun Search(b: Browser) {
         else ChromeAction(Icons.Rounded.ArrowOutward, "访问", tint = RevoTheme.colors.accent) { b.navigate(query) }
     }
     Spacer(Modifier.height(10.dp))
-    RevoSegmentedBar(Engine.entries.map { if (it == Engine.DuckDuckGo) "Duck" else it.label },
-        b.engine.ordinal, { b.searchWith(Engine.entries[it]) })
+    val options = b.options
+    val privateMode = b.tab.privateMode
+    val engines = options.engines
+    val selected = options.effective(b.engine, privateMode)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        RevoSegmentedBar(engines.map { if (it == Engine.DuckDuckGo) "Duck" else it.label },
+            engines.indexOf(selected), { index ->
+                val engine = engines[index]
+                if (privateMode) options.choosePrivate(engine) else b.searchWith(engine)
+            }, Modifier.weight(1f))
+        ChromeAction(Icons.Outlined.Tune, "搜索设置", size = 38.dp) { b.panel = Panel.SearchSettings }
+    }
     val q = query.trim()
-    val matching = b.tabs.filter { it.privateMode == b.tab.privateMode && it != b.tab && it.url.isNotBlank() &&
-        it.link.matches(q) }.take(3)
-    val history = if (b.tab.privateMode) emptyList() else b.library.history.links
+    val matching = if (!options.tabs) emptyList() else b.tabs.asSequence()
+        .filter { it.privateMode == privateMode && it != b.tab && it.url.isNotBlank() &&
+            !it.url.isAccountFlow() && it.link.matches(q) }.take(3).toList()
+    val history = if (privateMode || !options.history) emptyList() else b.library.history.links
+    val bookmarks = if (options.bookmarks) b.library.bookmarks.links else emptyList()
     val openUrls = (matching.map { it.url } + b.tab.url).map { it.trimEnd('/') }.toSet()
-    val suggestions = (b.library.bookmarks.links + history).distinctBy { it.url.trimEnd('/') }
-        .filter { it.url.trimEnd('/') !in openUrls && it.matches(q) }.take(12)
+    val suggestions = (bookmarks.asSequence() + history.asSequence())
+        .filter { it.url.trimEnd('/') !in openUrls && !it.url.isAccountFlow() && it.matches(q) }
+        .distinctBy { it.url.trimEnd('/') }.take(12).toList()
     LazyColumn {
         if (q.isBlank() && b.tab.url.isNotBlank()) {
             item {
                 LinkRow(b.tab.link, { query = b.tab.url }) {
+                    ChromeAction(Icons.Outlined.ContentCopy, "复制网址") { b.copyLink(b.tab.url) }
                     ChromeAction(Icons.Rounded.Edit, "编辑网址") { query = b.tab.url }
                 }
                 Text(b.tab.url, Modifier.padding(horizontal = 10.dp), color = RevoTheme.colors.subText, fontSize = 12.sp,
@@ -248,6 +301,8 @@ private fun Tools(b: Browser, wide: Boolean) {
                 }
             }
             RevoSettingGroup {
+                item { Tool(Icons.Outlined.Download, if (b.downloads.activeCount == 0) "下载" else "下载 · ${b.downloads.activeCount} 项进行中") { b.panel = Panel.Downloads } }
+                item { Tool(Icons.Outlined.Layers, "标签管理") { b.panel = Panel.TabManager } }
                 if (wide && b.tab.url.isNotEmpty()) item {
                     Tool(Icons.Outlined.ViewWeek, if (b.split == null) "并排浏览" else "退出分屏") {
                         if (b.split == null) b.panel = Panel.Split else { b.single(); b.panel = Panel.None }
@@ -260,8 +315,9 @@ private fun Tools(b: Browser, wide: Boolean) {
                     }
                 }
                 item { Tool(Icons.Outlined.VisibilityOff, "新建隐私标签页") { b.newTab(privateMode = true) } }
-                if (b.closed.isNotEmpty()) item { Tool(Icons.Rounded.Restore, "重新打开关闭的标签页") { b.undoClose() } }
+                if (!b.tab.privateMode && b.closed.isNotEmpty()) item { Tool(Icons.Rounded.Restore, "重新打开关闭的标签页") { b.undoClose() } }
                 if (b.tab.url.isNotEmpty()) {
+                    item { Tool(Icons.Outlined.ContentCopy, "复制网址") { b.copyLink(b.tab.url); b.panel = Panel.None } }
                     item { Tool(Icons.Outlined.Shield, "网站信息与权限") { b.panel = Panel.Site } }
                     item { RevoSettingSwitch("桌面版网站", b.tab.desktop, { b.desktop(); b.panel = Panel.None },
                         icon = { Icon(Icons.Outlined.DesktopWindows, null, tint = c.accent) }) }

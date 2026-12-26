@@ -18,6 +18,9 @@ import top.reverienook.revo.ui.*
 
 private enum class Category(val label: String, val symbol: ImageVector) {
     Home("外观与首页", Icons.Outlined.Palette),
+    Style("色彩与动效", Icons.Outlined.AutoAwesome),
+    Search("搜索与建议", Icons.Outlined.Search),
+    Web("网页与性能", Icons.Outlined.Language),
     Tabs("侧栏与标签页", Icons.Outlined.VerticalSplit),
     Favorites("常用网站", Icons.Outlined.GridView),
     Safety("隐私与安全", Icons.Outlined.Shield),
@@ -30,6 +33,15 @@ fun BrowserSettings(b: Browser, wide: Boolean, customize: Boolean) {
     var category by remember { mutableStateOf(Category.Home) }
     var show by remember { mutableStateOf(customize) }
     val c = RevoTheme.colors
+    val secure = show && category == Category.Passwords || wide && category == Category.Passwords
+    val activity = androidx.activity.compose.LocalActivity.current
+    DisposableEffect(secure, activity) {
+        val window = activity?.window
+        val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
+        val apply = secure && window != null && window.attributes.flags and flag == 0
+        if (apply) window.addFlags(flag)
+        onDispose { if (apply) window.clearFlags(flag) }
+    }
     BackHandler(!wide && show) { show = false }
     RevoSettingsLayout(wide, show, directory = {
         RevoSettingsScrollContainer(backgroundColor = c.bg, horizontalAlignment = Alignment.Start) {
@@ -59,7 +71,7 @@ fun BrowserSettings(b: Browser, wide: Boolean, customize: Boolean) {
             }
         }
     }, detail = {
-        Column {
+        Column(Modifier.revoEdgeEntrance({ true }, edge = RevoEdge.End, replayKey = category, distance = 10.dp, initialScale = 1f)) {
             RevoSettingHeader(category.label, navigationIcon = if (wide) null else {
                 { ChromeAction(Icons.Rounded.ChevronLeft, "返回设置") { show = false } }
             })
@@ -72,6 +84,9 @@ fun BrowserSettings(b: Browser, wide: Boolean, customize: Boolean) {
                     else -> RevoSettingsScrollContainer(backgroundColor = c.bg) {
                         when (category) {
                             Category.Home -> Appearance(b)
+                            Category.Style -> StyleSettings(b.look)
+                            Category.Web -> WebSettings(b)
+                            Category.Search -> SearchSettings(b)
                             Category.Tabs -> SidebarSettings(b.look)
                             else -> KeyboardShortcuts()
                         }
@@ -87,7 +102,7 @@ private fun Appearance(b: Browser) {
     val look = b.look
     RevoSettingGroup {
         item { RevoSettingSegment("主题", listOf("跟随系统", "浅色", "深色"), b.theme, b::appearance) }
-        item { RevoSettingDropdown("默认搜索引擎", Engine.entries.map { it.label }, b.engine.ordinal, { b.searchWith(Engine.entries[it]) }) }
+        item { RevoSettingSwitch("显示风景壁纸", look.wallpaper, { look.wallpaper = it }) }
         item { RevoSettingSwitch("磨砂玻璃", look.glass, { look.glass = it }, enabled = RevoTheme.supportsBlur) }
     }
     RevoSettingGroup("新标签页") {
@@ -107,7 +122,12 @@ private fun Appearance(b: Browser) {
                 }
             }
         }
-        item { RevoSettingSwitch("显示时钟和日期", look.clock, { look.clock = it }) }
+        item { RevoSettingSwitch("显示时钟", look.clock, { look.clock = it }) }
+        if (look.clock) {
+            item { RevoSettingSwitch("24 小时制", look.hour24, { look.hour24 = it }) }
+            item { RevoSettingSwitch("显示秒钟", look.showSeconds, { look.showSeconds = it }) }
+            item { RevoSettingSwitch("显示日期", look.showDate, { look.showDate = it }) }
+        }
         item { RevoSettingSwitch("显示快捷访问", look.shortcuts, { look.shortcuts = it }) }
     }
 }
@@ -122,6 +142,8 @@ private fun SidebarSettings(look: BrowserLook) {
                 valueRange = 232f..340f, onValueChangeFinished = { look.resize(value.toInt()) })
         }
         item { RevoSettingSwitch("仅显示标签图标", look.collapsed, { look.collapsed = it }, summary = "在宽屏窗口中折叠侧栏") }
+        item { RevoSettingSwitch("紧凑标签行距", look.dense, { look.dense = it }) }
+        item { RevoSettingSwitch("显示底部资料库入口", look.showFooter, { look.showFooter = it }) }
         item { RevoSettingSwitch("显示常用网站", look.essentials, { look.essentials = it }) }
     }
     Spacer(Modifier.height(12.dp))
@@ -132,7 +154,9 @@ private fun SidebarSettings(look: BrowserLook) {
 private fun KeyboardShortcuts() {
     val shortcuts = listOf("搜索或输入网址" to "L", "新建标签页" to "T", "关闭标签页" to "W",
         "恢复关闭的标签页" to "Shift T", "下一个标签页" to "Tab", "上一个标签页" to "Shift Tab",
-        "页内查找" to "F", "专注模式" to "S")
+        "页内查找" to "F", "专注模式" to "S", "新建隐私标签页" to "Shift N",
+        "收藏当前页" to "D", "书签" to "B", "历史记录" to "H", "下载" to "J",
+        "刷新" to "R", "忽略缓存刷新" to "Shift R", "切换至指定标签" to "1–8", "最后一个标签" to "9")
     RevoSettingGroup {
         shortcuts.forEach { (name, keys) ->
             item { RevoSettingItem(name, trailing = { RevoKeycap(listOf("Ctrl") + keys.split(' ')) }) }
