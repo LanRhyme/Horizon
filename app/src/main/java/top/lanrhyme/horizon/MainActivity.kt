@@ -1,324 +1,187 @@
 package top.lanrhyme.horizon
 
+import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import android.view.KeyEvent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
+import androidx.activity.*
+import androidx.activity.compose.*
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.*
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import top.lanrhyme.horizon.core.BookmarkHistoryManager
-import top.lanrhyme.horizon.core.TabManager
-import top.lanrhyme.horizon.extension.ExtensionManager
-import top.lanrhyme.horizon.ui.components.*
-import top.lanrhyme.horizon.ui.theme.MorandiPalette
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import top.reverienook.revo.ui.*
 
 class MainActivity : ComponentActivity() {
-
-    private lateinit var tabManager: TabManager
-    private lateinit var extensionManager: ExtensionManager
+    private val browser by viewModels<Browser>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-
-        val runtime = (application as HorizonApp).geckoRuntime
-        tabManager = TabManager(this, runtime)
-        extensionManager = ExtensionManager(this, runtime)
-
+        if (savedInstanceState == null) handle(intent)
         setContent {
-            MaterialTheme {
-                HorizonBrowserScreen(
-                    tabManager = tabManager,
-                    extensionManager = extensionManager
-                )
+            val dark = when (browser.theme) {
+                1 -> false
+                2 -> true
+                else -> isSystemInDarkTheme()
+            }
+            SideEffect {
+                val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                controller.isAppearanceLightStatusBars = !dark
+                controller.isAppearanceLightNavigationBars = !dark
+            }
+            val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*"), browser::saveDownload)
+            val pending = browser.download
+            LaunchedEffect(pending) { pending?.let { save.launch(it.first) } }
+            RevoTheme(RevoStyle(dark = dark, accent = browser.look.scene.seed, blurEnabled = browser.look.glass)) {
+                BrowserScreen(browser)
             }
         }
-
-        handleIntent(intent)
     }
 
-    override fun onNewIntent(intent: android.content.Intent) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        setIntent(intent)
-        handleIntent(intent)
+        handle(intent)
     }
 
-    private fun handleIntent(intent: android.content.Intent?) {
-        val data = intent?.data ?: return
-        if (data.scheme == "horizon" && data.host == "fxa-callback") {
-            top.lanrhyme.horizon.sync.FxaSyncManager.handleAuthCallback(data.toString()) { success ->
-                val msg = if (success) "Firefox 账号授权登录成功" else "Firefox 账号授权失败，请重试"
-                android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()
+    override fun onKeyShortcut(keyCode: Int, event: KeyEvent): Boolean {
+        if (event.isCtrlPressed && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+            browser.panel == Panel.None && !browser.tab.fullscreen && browser.prompts.current == null) {
+            val b = browser
+            when (keyCode) {
+                KeyEvent.KEYCODE_L, KeyEvent.KEYCODE_K -> b.panel = Panel.Search
+                KeyEvent.KEYCODE_T -> if (event.isShiftPressed) b.undoClose() else b.newTab()
+                KeyEvent.KEYCODE_W -> b.close(b.tab)
+                KeyEvent.KEYCODE_S -> b.compact = !b.compact
+                KeyEvent.KEYCODE_F -> if (b.tab.session != null) b.panel = Panel.Find else return false
+                KeyEvent.KEYCODE_TAB -> {
+                    val pages = b.tabs
+                    val delta = if (event.isShiftPressed) -1 else 1
+                    b.select(pages[(pages.indexOf(b.tab) + pages.size + delta) % pages.size])
+                }
+                else -> return super.onKeyShortcut(keyCode, event)
             }
+            return true
         }
+        return super.onKeyShortcut(keyCode, event)
+    }
+
+    private fun handle(intent: Intent) {
+        if (intent.action != Intent.ACTION_VIEW || intent.scheme !in listOf("http", "https")) return
+        browser.sync.cancelLogin()
+        browser.addons.closePopup()
+        if (browser.tab.privateMode || browser.tab.url.isNotBlank()) browser.newTab()
+        browser.navigate(intent.dataString ?: return)
     }
 }
 
 @Composable
-fun HorizonBrowserScreen(
-    tabManager: TabManager,
-    extensionManager: ExtensionManager,
-    modifier: Modifier = Modifier
-) {
-    var isSidebarExpanded by remember { mutableStateOf(true) }
-    var isToolsDrawerOpen by remember { mutableStateOf(false) }
-    var isSettingsDrawerOpen by remember { mutableStateOf(false) }
-    var isBookmarksDrawerOpen by remember { mutableStateOf(false) }
-    var bookmarksInitialTab by remember { mutableStateOf(LibraryTab.BOOKMARKS) }
-    var settingsCategory by remember { mutableStateOf(SettingsCategory.EXTENSIONS) }
-
-    val spaces by tabManager.spaces.collectAsState()
-    val currentSpaceId by tabManager.currentSpaceId.collectAsState()
-    val tabs by tabManager.tabs.collectAsState()
-    val activeTabId by tabManager.activeTabId.collectAsState()
-    val secondaryTabId by tabManager.secondaryTabId.collectAsState()
-    val currentSearchEngine by tabManager.searchEngine.collectAsState()
-    val trackingProtection by tabManager.trackingProtection.collectAsState()
-    val findInPageState by tabManager.findInPageState.collectAsState()
-    val popupState by extensionManager.popupState.collectAsState()
-    val bookmarks by BookmarkHistoryManager.bookmarks.collectAsState()
-
-    // 过滤出属于当前空间的标签列表
-    val spaceTabs = remember(tabs, currentSpaceId) {
-        tabs.filter { it.spaceId == currentSpaceId }
+fun Action(icon: ImageVector, label: String, enabled: Boolean = true, click: () -> Unit) {
+    RevoIconButton(label, click, enabled = enabled, size = 48.dp, iconSize = 23.dp) { color, size ->
+        Icon(icon, null, Modifier.size(size), tint = color)
     }
+}
 
-    val activeTab = remember(tabs, activeTabId) {
-        tabs.find { it.id == activeTabId }
-    }
-
-    val secondaryTab = remember(tabs, secondaryTabId) {
-        tabs.find { it.id == secondaryTabId }
-    }
-
-    val isCurrentTabBookmarked = remember(activeTab?.url, bookmarks) {
-        activeTab?.url?.let { BookmarkHistoryManager.isBookmarked(it) } ?: false
-    }
-
-    val primarySession = remember(activeTabId) {
-        activeTabId?.let { tabManager.getOrCreateSession(it) }
-    }
-
-    val secondarySession = remember(secondaryTabId) {
-        secondaryTabId?.let { tabManager.getOrCreateSession(it) }
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MorandiPalette.ScaffoldBg)
-            .systemBarsPadding()
-    ) {
-        Row(modifier = Modifier.fillMaxSize()) {
-            // 左侧：Arc / Zen 风格一体化侧边栏
-            TabletSidebar(
-                isExpanded = isSidebarExpanded,
-                onToggleExpand = { isSidebarExpanded = !isSidebarExpanded },
-                spaces = spaces,
-                currentSpaceId = currentSpaceId,
-                onSelectSpace = { tabManager.switchSpace(it) },
-                onAddSpace = { name, color -> tabManager.addCustomSpace(name, color) },
-                tabs = spaceTabs,
-                activeTabId = activeTabId,
-                onSelectTab = { tabManager.selectTab(it) },
-                onCloseTab = { tabManager.closeTab(it) },
-                onNewTab = { tabManager.createNewTab() },
-                onTogglePin = { tabManager.togglePinTab(it) },
-                onMoveTabToSpace = { tabId, spaceId -> tabManager.moveTabToSpace(tabId, spaceId) },
-                onCloseOtherTabs = { tabId -> tabManager.closeOtherTabs(tabId) },
-                onOpenExtensions = {
-                    settingsCategory = SettingsCategory.EXTENSIONS
-                    isSettingsDrawerOpen = true
-                    isToolsDrawerOpen = false
-                    isBookmarksDrawerOpen = false
-                },
-                onOpenTools = {
-                    isToolsDrawerOpen = !isToolsDrawerOpen
-                    isSettingsDrawerOpen = false
-                    isBookmarksDrawerOpen = false
-                },
-                onOpenSettings = {
-                    settingsCategory = SettingsCategory.APPEARANCE
-                    isSettingsDrawerOpen = true
-                    isToolsDrawerOpen = false
-                    isBookmarksDrawerOpen = false
-                }
-            )
-
-            // 右侧：一体化主浏览器窗口卡片 (Window Canvas)
-            Surface(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .padding(start = 2.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                shape = RoundedCornerShape(18.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, MorandiPalette.Border),
-                shadowElevation = 3.dp
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(18.dp))
-                    ) {
-                        // 融入窗口顶部的工具栏
-                        BrowserToolbar(
-                            activeTab = activeTab,
-                            isSplitViewActive = secondaryTabId != null,
-                            onNavigateUrl = { url -> activeTabId?.let { tabManager.loadUrl(it, url) } },
-                            onBack = { activeTabId?.let { tabManager.goBack(it) } },
-                            onForward = { activeTabId?.let { tabManager.goForward(it) } },
-                            onRefresh = { activeTabId?.let { tabManager.reload(it) } },
-                            onToggleSplitView = { tabManager.toggleSplitView() },
-                            onTogglePin = { activeTabId?.let { tabManager.togglePinTab(it) } },
-                            onToggleDesktopMode = { activeTabId?.let { tabManager.toggleDesktopMode(it) } },
-                            onToggleReaderMode = { activeTabId?.let { tabManager.toggleReaderMode(it) } },
-                            isBookmarked = isCurrentTabBookmarked,
-                            onToggleBookmark = {
-                                activeTab?.let {
-                                    BookmarkHistoryManager.toggleBookmark(it.title, it.url, it.faviconUrl)
-                                }
-                            },
-                            onOpenBookmarksHistory = {
-                                bookmarksInitialTab = LibraryTab.BOOKMARKS
-                                isBookmarksDrawerOpen = true
-                                isToolsDrawerOpen = false
-                                isSettingsDrawerOpen = false
-                            },
-                            onOpenFindInPage = { tabManager.openFindInPage() },
-                            onOpenTools = {
-                                isToolsDrawerOpen = !isToolsDrawerOpen
-                                isSettingsDrawerOpen = false
-                                isBookmarksDrawerOpen = false
-                            },
-                            onOpenSyncSettings = {
-                                settingsCategory = SettingsCategory.SYNC_ABOUT
-                                isSettingsDrawerOpen = true
-                                isToolsDrawerOpen = false
-                                isBookmarksDrawerOpen = false
-                            }
-                        )
-
-                    // 网页视口 (单屏 / Split View 双开分屏，包含原生起始仪表盘)
-                    WebViewport(
-                        primarySession = primarySession,
-                        primaryTab = activeTab,
-                        secondarySession = secondarySession,
-                        secondaryTab = secondaryTab,
-                        isSplitView = secondaryTabId != null,
-                        onCloseSecondary = { tabManager.toggleSplitView() },
-                        onNavigate = { url -> activeTabId?.let { tabManager.loadUrl(it, url) } },
-                        onOpenBookmarks = {
-                            bookmarksInitialTab = LibraryTab.BOOKMARKS
-                            isBookmarksDrawerOpen = true
-                        },
-                        onOpenHistory = {
-                            bookmarksInitialTab = LibraryTab.HISTORY
-                            isBookmarksDrawerOpen = true
-                        },
-                        onOpenExtensions = {
-                            settingsCategory = SettingsCategory.EXTENSIONS
-                            isSettingsDrawerOpen = true
-                        },
-                        currentEngine = currentSearchEngine,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                // 网页视口顶部悬浮的页内查找栏 (Find in Page)
-                FindInPageBar(
-                    state = findInPageState,
-                    onQueryChange = { tabManager.findText(it) },
-                    onFindNext = { tabManager.findNext() },
-                    onFindPrevious = { tabManager.findPrevious() },
-                    onClose = { tabManager.closeFindInPage() },
-                    modifier = Modifier.align(Alignment.TopEnd)
-                )
-            }
+@Composable
+private fun BrowserScreen(b: Browser) {
+    val t = b.tab
+    val c = RevoTheme.colors
+    val home = t.url.isBlank()
+    val overlay = b.panel != Panel.None && b.panel != Panel.Find
+    val look = b.look
+    BackHandler(b.panel != Panel.None || t.fullscreen || b.compact || t.back || !home) {
+        when {
+            b.addons.popup != null -> b.addons.closePopup()
+            b.sync.login != null -> b.sync.cancelLogin()
+            b.panel != Panel.None -> b.dismissPanel()
+            t.fullscreen -> t.session?.exitFullScreen()
+            b.compact -> b.compact = false
+            b.split != null -> b.single()
+            t.back -> t.session?.goBack()
+            b.tabs.size > 1 -> b.close(t)
+            else -> b.newTab()
         }
     }
-
-    // 抽屉展开时的半透明 Scrim 遮罩
-    val isAnyDrawerOpen = isToolsDrawerOpen || isSettingsDrawerOpen || isBookmarksDrawerOpen
-    AnimatedVisibility(
-        visible = isAnyDrawerOpen,
-        enter = fadeIn(),
-        exit = fadeOut()
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.28f))
-                .clickable {
-                    isToolsDrawerOpen = false
-                    isSettingsDrawerOpen = false
-                    isBookmarksDrawerOpen = false
+    val bg = Brush.verticalGradient(listOf(
+        lerp(c.bg, look.scene.seed, if (RevoTheme.current.dark) .19f else .25f),
+        lerp(c.bg, c.accent, .052f), lerp(c.bg, look.scene.seed, .13f)))
+    BoxWithConstraints(Modifier.fillMaxSize().background(bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        val wide = maxWidth >= 700.dp
+        LaunchedEffect(wide) { if (!wide) b.single() }
+        val rail = look.collapsed
+        val chrome = !b.compact && !t.fullscreen
+        val sidebar = wide && chrome
+        val sidebarWidth = if (rail) 62.dp else minOf(look.width.dp, maxWidth * .35f)
+        val outer = if (sidebar) 9.dp else 0.dp
+        Row(Modifier.fillMaxSize()) {
+            if (sidebar && !look.right) Box(Modifier.width(sidebarWidth)) { Sidebar(b, rail) }
+            Column(Modifier.weight(1f).fillMaxHeight()
+                .padding(start = if (look.right) outer else 0.dp, end = if (look.right) 0.dp else outer,
+                    top = outer, bottom = outer)) {
+                if (chrome && !home && (!wide || rail)) {
+                    Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (wide) {
+                            ChromeAction(Icons.AutoMirrored.Rounded.ArrowBack, "后退", t.back) { t.session?.goBack() }
+                            ChromeAction(Icons.AutoMirrored.Rounded.ArrowForward, "前进", t.forward) { t.session?.goForward() }
+                        }
+                        Location(b, Modifier.weight(1f))
+                        ReloadAction(b)
+                        if (wide) ChromeAction(Icons.Rounded.Close, "关闭标签") { b.close(t) }
+                    }
                 }
-        )
+                if (t.reading && !t.fullscreen) ReaderControls(b.reader)
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    Pages(b, wide, sidebar)
+                    if (b.compact && !t.fullscreen) {
+                        RevoGlassCard(Modifier.align(if (look.right) Alignment.CenterEnd else Alignment.CenterStart)
+                            .padding(horizontal = 4.dp), maxOffset = 0.dp) {
+                            ChromeAction(if (look.right) Icons.Rounded.ChevronLeft else Icons.Rounded.ChevronRight,
+                                "退出专注模式", size = 32.dp) { b.compact = false }
+                        }
+                    }
+                }
+                if (b.panel == Panel.Find) FindBar(b)
+                else if (!wide && chrome) PhoneBar(b, home)
+            }
+            if (sidebar && look.right) Box(Modifier.width(sidebarWidth)) { Sidebar(b, rail) }
+        }
+        if (overlay) Panels(b, wide)
+        WebDialog(b)
+        PermissionDialogs(b.permissions)
+        b.pressedLink?.let { LinkActions(b, it) }
+        b.addons.prompt?.let { AddonPermissions(it) }
     }
+}
 
-    // 工具箱右侧抽屉面板
-    ToolsDrawer(
-        isOpen = isToolsDrawerOpen,
-        onClose = { isToolsDrawerOpen = false },
-        activeTab = activeTab,
-        onToggleDesktopMode = { activeTabId?.let { tabManager.toggleDesktopMode(it) } },
-        onViewSource = { activeTabId?.let { tabManager.viewSource(it) } },
-        onClearData = { tabManager.clearBrowsingData() },
-        onNewTab = { tabManager.createNewTab() },
-        onOpenExtensions = {
-            settingsCategory = SettingsCategory.EXTENSIONS
-            isSettingsDrawerOpen = true
-            isToolsDrawerOpen = false
-        },
-        onOpenFindInPage = { tabManager.openFindInPage() },
-        modifier = Modifier.align(Alignment.CenterEnd)
-    )
-
-        // 设置中心抽屉面板 (外观/搜索隐私/扩展/同步与关于)
-        SettingsDrawer(
-            isOpen = isSettingsDrawerOpen,
-            onClose = { isSettingsDrawerOpen = false },
-            currentEngine = currentSearchEngine,
-            onSelectEngine = { tabManager.setSearchEngine(it) },
-            trackingProtection = trackingProtection,
-            onToggleTrackingProtection = { tabManager.setTrackingProtection(it) },
-            extensionManager = extensionManager,
-            onOpenUrl = { url ->
-                activeTabId?.let { tabManager.loadUrl(it, url) }
-            },
-            initialCategory = settingsCategory,
-            modifier = Modifier.align(Alignment.CenterEnd)
-        )
-
-        // 书签与历史记录抽屉面板
-        BookmarksHistoryDrawer(
-            isOpen = isBookmarksDrawerOpen,
-            onClose = { isBookmarksDrawerOpen = false },
-            onNavigate = { url -> activeTabId?.let { tabManager.loadUrl(it, url) } },
-            initialTab = bookmarksInitialTab,
-            modifier = Modifier.align(Alignment.CenterEnd)
-        )
-
-        // WebExtension 扩展 Popup 交互弹窗
-        ExtensionPopupDialog(
-            popupState = popupState,
-            onDismiss = { extensionManager.closePopup() }
-        )
+@Composable
+private fun PhoneBar(b: Browser, home: Boolean) {
+    val t = b.tab
+    val c = RevoTheme.colors
+    Row(Modifier.padding(horizontal = 8.dp).fillMaxWidth().height(58.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
+        RevoIconButton("标签侧栏", { b.panel = Panel.Tabs }, size = 48.dp) { color, _ ->
+            Box(Modifier.size(22.dp).border(1.8.dp, color, RevoSmoothCornerShape(6.dp)), Alignment.Center) {
+                Text(if (b.tabs.size > 99) "∞" else b.tabs.size.toString(), color = color, fontSize = 12.sp, lineHeight = 14.sp)
+            }
+        }
+        if (home) Action(Icons.Rounded.BookmarkBorder, "书签") { b.panel = Panel.Bookmarks }
+        else Action(Icons.AutoMirrored.Rounded.ArrowBack, "后退", t.back) { t.session?.goBack() }
+        RevoIconButton("新建标签页", { b.newTab() }, Modifier.background(c.accent, CircleShape), size = 42.dp) { _, size ->
+            Icon(Icons.Rounded.Add, null, Modifier.size(size), tint = c.onAccent)
+        }
+        if (home) Action(Icons.Rounded.History, "历史") { b.panel = Panel.History }
+        else Action(Icons.AutoMirrored.Rounded.ArrowForward, "前进", t.forward) { t.session?.goForward() }
+        Action(Icons.Rounded.MoreHoriz, "菜单") { b.panel = Panel.Tools }
     }
 }

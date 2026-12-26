@@ -1,46 +1,42 @@
 package top.lanrhyme.horizon
 
+import android.app.ActivityManager
 import android.app.Application
-import org.mozilla.geckoview.GeckoRuntime
+import android.os.Build
+import android.os.Process
+import android.util.Log
+import android.widget.Toast
+import kotlinx.coroutines.*
+import mozilla.components.concept.base.crash.Breadcrumb
+import mozilla.components.concept.base.crash.CrashReporting
+import mozilla.components.lib.fetch.httpurlconnection.HttpURLConnectionClient
+import mozilla.components.support.AppServicesInitializer
+import mozilla.components.support.rusthttp.RustHttpConfig
 
 class HorizonApp : Application() {
-
-    lateinit var geckoRuntime: GeckoRuntime
+    lateinit var sync: FirefoxSync
         private set
 
     override fun onCreate() {
         super.onCreate()
-        instance = this
-
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-            val processName = getProcessName()
-            if (processName != packageName) {
-                // GeckoView 子进程 (gpu / tab / crashhelper 等) 绝不执行主进程运行时初始化
-                return
-            }
-        }
-
-        val settings = org.mozilla.geckoview.GeckoRuntimeSettings.Builder()
-            .consoleOutput(true)
-            .build()
-        geckoRuntime = GeckoRuntime.create(this, settings)
-
-        // 注册 Mozilla Components 日志输出到 Android Logcat
-        try {
-            mozilla.components.support.base.log.Log.addSink(
-                mozilla.components.support.base.log.sink.AndroidLogSink("HorizonMoz")
-            )
-            mozilla.components.support.base.log.Log.logLevel = mozilla.components.support.base.log.Log.Priority.DEBUG
-        } catch (_: Exception) {}
-
-        // 初始化本地存储、下载中心与跨端同步管理器
-        top.lanrhyme.horizon.core.BookmarkHistoryManager.init(this)
-        top.lanrhyme.horizon.core.DownloadManager.init(this)
-        top.lanrhyme.horizon.sync.FxaSyncManager.init(this)
+        // WorkManager may launch the main process without creating a browser activity.
+        val process = if (Build.VERSION.SDK_INT >= 28) getProcessName() else
+            getSystemService(ActivityManager::class.java).runningAppProcesses
+                ?.firstOrNull { it.pid == Process.myPid() }?.processName
+        if (process != packageName) return
+        AppServicesInitializer.init(AppServicesInitializer.Config(LocalErrors))
+        RustHttpConfig.setClient(lazy { HttpURLConnectionClient() })
+        sync = FirefoxSync(this)
     }
 
-    companion object {
-        lateinit var instance: HorizonApp
-            private set
+    fun message(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+}
+
+internal object LocalErrors : CrashReporting {
+    override fun submitCaughtException(throwable: Throwable): Job {
+        // Exceptions from the account and history stores may contain personal data.
+        Log.w("Horizon", "Mozilla component error: ${throwable.javaClass.simpleName}")
+        return Job().apply { complete() }
     }
+    override fun recordCrashBreadcrumb(breadcrumb: Breadcrumb) = Unit
 }

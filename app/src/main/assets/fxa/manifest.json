@@ -1,0 +1,13 @@
+{
+  "manifest_version": 2,
+  "name": "Horizon Accounts",
+  "version": "1.0",
+  "browser_specific_settings": {"gecko": {"id": "accounts@horizon.local"}},
+  "content_scripts": [{
+    "matches": ["https://accounts.firefox.com/*"],
+    "js": ["channel.js"],
+    "run_at": "document_start",
+    "all_frames": false
+  }],
+  "permissions": ["mozillaAddons", "geckoViewAddons", "nativeMessaging", "nativeMessagingFromContent", "https://accounts.firefox.com/*"]
+}

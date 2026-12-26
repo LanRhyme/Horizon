@@ -3,7 +3,25 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Only the bundled Reader View WebExtension is needed by our direct GeckoView host.
+val readerArchive by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+val readerOutput = layout.buildDirectory.dir("generated/reader")
+val extractReader by tasks.registering(Sync::class) {
+    from(readerArchive.elements.map { files -> files.map { zipTree(it.asFile) } })
+    include("assets/extensions/readerview/**")
+    into(readerOutput)
+}
+tasks.named("preBuild") { dependsOn(extractReader) }
+
+// Preserve the original development client. Distributors can supply their registered client ID.
+val fxaClient = providers.gradleProperty("horizon.fxaClientId").orElse("a2270f727f45f648").get()
+require(fxaClient.matches(Regex("[A-Za-z0-9_-]+"))) { "Invalid horizon.fxaClientId" }
+
 android {
+    sourceSets.getByName("main").assets.directories.add(readerOutput.get().dir("assets").asFile.path)
     namespace = "top.lanrhyme.horizon"
     compileSdk = 37
     compileSdkMinor = 1
@@ -12,8 +30,9 @@ android {
         applicationId = "top.lanrhyme.horizon"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 4
+        versionName = "0.4.0"
+        buildConfigField("String", "FXA_CLIENT_ID", "\"$fxaClient\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -34,6 +53,7 @@ android {
     }
 
     buildFeatures {
+        buildConfig = true
         compose = true
     }
 
@@ -45,41 +65,24 @@ android {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
-    implementation(composeBom)
-    androidTestImplementation(composeBom)
-
-    implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
-    implementation("androidx.activity:activity-compose:1.9.3")
-
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
-    implementation("io.coil-kt:coil-compose:2.7.0")
-
-    // GeckoView & Mozilla Android Components
-    val acVersion = "157.0"
+    implementation("androidx.activity:activity-compose:1.12.4")
+    implementation("io.github.reverienook:revo-ui:0.1.1")
+    implementation("androidx.compose.material3:material3:1.4.0")
+    implementation("androidx.compose.material:material-icons-extended-android:1.7.8")
     implementation("org.mozilla.geckoview:geckoview-omni:157.0.20261005135250")
-    implementation("org.mozilla.components:browser-engine-gecko:$acVersion")
-    implementation("org.mozilla.components:feature-session:$acVersion")
-    implementation("org.mozilla.components:feature-tabs:$acVersion")
-    implementation("org.mozilla.components:service-firefox-accounts:$acVersion") {
-        exclude(group = "org.mozilla.telemetry", module = "glean-native")
+    val components = "157.0"
+    readerArchive("org.mozilla.components:feature-readerview:$components@aar")
+    listOf(
+        "service-firefox-accounts", "browser-storage-sync", "service-sync-logins",
+        "support-appservices", "lib-fetch-httpurlconnection", "lib-dataprotect",
+        "concept-base", "concept-toolbar", "concept-sync", "concept-storage"
+    ).forEach { module ->
+        implementation("org.mozilla.components:$module:$components") {
+            // GeckoView already provides the native Glean library.
+            exclude(group = "org.mozilla.telemetry", module = "glean-native")
+        }
     }
-    implementation("org.mozilla.components:service-sync:$acVersion") {
-        exclude(group = "org.mozilla.telemetry", module = "glean-native")
-    }
-    implementation("org.mozilla.components:feature-syncedtabs:$acVersion") {
-        exclude(group = "org.mozilla.telemetry", module = "glean-native")
-    }
-    implementation("org.mozilla.components:browser-storage-sync:$acVersion") {
-        exclude(group = "org.mozilla.telemetry", module = "glean-native")
-    }
-
-    debugImplementation("androidx.compose.ui:ui-tooling")
-    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    implementation("androidx.lifecycle:lifecycle-process:2.11.0")
+    implementation("org.mozilla.appservices:places:157.0.1") { exclude(group = "org.mozilla.telemetry", module = "glean-native") }
+    testImplementation("junit:junit:4.13.2")
 }
