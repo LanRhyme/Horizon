@@ -107,7 +107,7 @@ private fun ReloadAction(b: Browser, size: Dp, tint: Color) {
     if (page.loading) ChromeAction(Tabler.X, "停止加载", size = size, tint = tint) {
         page.session?.stop()
         page.endLoad()
-    } else ChromeAction(Tabler.Reload, "刷新", size = size, tint = tint) {
+    } else ChromeAction(Tabler.Reload, "刷新", enabled = page.url.isNotBlank(), size = size, tint = tint) {
         if (page.error) b.reload() else page.session?.reload()
     }
 }
@@ -117,8 +117,13 @@ internal fun SidebarNavigation(b: Browser) {
     val page = b.tab
     ChromeAction(Tabler.ChevronLeft, "后退", page.back) { page.session?.goBack() }
     ChromeAction(Tabler.ChevronRight, "前进", page.forward) { page.session?.goForward() }
-    if (page.url.isBlank()) ChromeAction(Tabler.AdjustmentsHorizontal, "自定义首页") { b.panel = Panel.Customize }
-    else ReloadAction(b, 40.dp, RevoTheme.colors.text)
+    ReloadAction(b, 40.dp, RevoTheme.colors.text)
+}
+
+@Composable
+internal fun SidebarPageAction(b: Browser) {
+    if (b.tab.url.isBlank()) ChromeAction(Tabler.AdjustmentsHorizontal, "自定义首页") { b.panel = Panel.Customize }
+    else Share(b, iconSize = 20.dp)
 }
 
 @Composable
@@ -145,7 +150,7 @@ internal fun SidebarAddress(b: Browser) {
         }
         Text(addressLabel(page), Modifier.weight(1f), color = if (home) c.subText else c.text,
             fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (!home) Share(b, iconSize = 20.dp)
+        SidebarPageAction(b)
     }
 }
 
@@ -164,7 +169,7 @@ private fun NewTab(b: Browser) {
 }
 
 @Composable
-internal fun Share(b: Browser, iconSize: Dp = 26.dp) {
+private fun Share(b: Browser, iconSize: Dp = 26.dp) {
     val context = LocalContext.current
     Control(Tabler.Share2, "分享网页", iconSize = iconSize, longLabel = "新建标签页", longPress = { b.newTab(privateMode = b.tab.privateMode) }) {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, b.tab.url)

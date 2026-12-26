@@ -10,6 +10,14 @@ class StartPageTest {
     private fun page(address: String, used: Long, privateMode: Boolean = false) =
         Tab(space, privateMode = privateMode).apply { url = address; lastUsed = used }
 
+    @Test fun shortcutsFitThePageAfterTheSidebarAndGuttersAreRemoved() {
+        assertEquals(8, shortcutColumns(692f, 1f))
+        assertEquals(4, shortcutColumns(402f, 1f))
+        assertEquals(4, shortcutColumns(296f, 1f))
+        assertEquals(3, shortcutColumns(296f, 1.6f))
+        assertEquals(2, shortcutColumns(160f, 1f))
+    }
+
     @Test fun recentPagesExcludePrivateAndAccountTabs() {
         val current = page("https://example.org", 3)
         val secret = page("https://example.net", 4, true)
@@ -19,6 +27,12 @@ class StartPageTest {
         assertEquals(listOf(current), recentPages(tabs, home))
         assertTrue(recentPages(tabs, secret).isEmpty())
         assertTrue(recentPages(tabs, current).isEmpty())
+    }
+
+    @Test fun compactRecentLabelsStayDistinct() {
+        assertEquals(listOf("Firefox", "GitHub"), recentLabels(listOf("Firefox - 维基百科", "GitHub · Home")))
+        val similar = listOf("设置 - 页面", "设置 - 扩展")
+        assertEquals(similar, recentLabels(similar))
     }
 
     @Test fun showTwoMostRecentDistinctOpenUrls() {

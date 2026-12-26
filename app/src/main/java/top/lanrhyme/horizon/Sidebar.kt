@@ -56,16 +56,16 @@ fun Sidebar(b: Browser, rail: Boolean, drawer: Boolean = false, sideAddress: Boo
         val short = maxHeight < if (sideAddress) 612.dp else 560.dp
         val tiny = maxHeight < 385.dp
         val dense = look.dense || short
-        val extra = if (!sideAddress) 0.dp else if (rail && page.url.isNotEmpty()) 168.dp else 52.dp
+        val extra = if (!sideAddress) 0.dp else if (rail) 168.dp else 52.dp
         val showFooter = look.showFooter && maxHeight - extra >= (if (dense) 590.dp else 655.dp)
         Column(Modifier.fillMaxSize().padding(horizontal = if (rail) 8.dp else 12.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
             if (rail) {
                 ChromeAction(if (look.right) Tabler.LayoutSidebarRightExpand else Tabler.LayoutSidebarLeftExpand, "展开侧栏") { look.collapsed = false }
                 if (!tiny) ChromeAction(Tabler.Search, "搜索或输入网址") { b.panel = Panel.Search }
-                if (sideAddress && page.url.isNotEmpty()) {
+                if (sideAddress) {
                     SidebarNavigation(b)
-                    if (!short) Share(b, iconSize = 20.dp)
+                    if (!short) SidebarPageAction(b)
                 }
                 if (!tiny) SpacePicker(b, true)
             } else {
@@ -74,10 +74,10 @@ fun Sidebar(b: Browser, rail: Boolean, drawer: Boolean = false, sideAddress: Boo
                     if (sideAddress) SidebarNavigation(b) else CollapseSidebar(b, drawer)
                     Spacer(Modifier.weight(1f))
                     // Six 40 dp buttons fit at 264 dp including the two 12 dp gutters.
-                    if (!drawer && page.url.isNotEmpty() && (!sideAddress || this@BoxWithConstraints.maxWidth >= 264.dp)) {
+                    if (!drawer && (!sideAddress || this@BoxWithConstraints.maxWidth >= 264.dp)) {
                         val paired = b.split != null
                         ChromeAction(Tabler.LayoutColumns, if (paired) "退出分屏" else "并排浏览",
-                            tint = if (paired) c.accent else c.text) {
+                            enabled = page.url.isNotBlank(), tint = if (paired) c.accent else c.text) {
                             if (paired) b.single() else b.panel = Panel.Split
                         }
                     }
@@ -88,7 +88,7 @@ fun Sidebar(b: Browser, rail: Boolean, drawer: Boolean = false, sideAddress: Boo
                     Spacer(Modifier.height(8.dp))
                     SidebarAddress(b)
                 }
-                if (!short && look.essentials && (page.url.isNotEmpty() || !look.shortcuts) && b.workspace.essentials.isNotEmpty()) {
+                if (!short && look.essentials && b.workspace.essentials.isNotEmpty()) {
                     Spacer(Modifier.height(if (dense) 6.dp else 12.dp))
                     val sites = b.workspace.essentials
                     RevoReorderable(sites, { it.url }, { from, to ->

@@ -19,7 +19,6 @@ import org.mozilla.geckoview.GeckoSession
 import android.view.KeyEvent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.lerp
 import androidx.activity.*
 import androidx.activity.compose.*
@@ -148,12 +147,12 @@ fun Action(icon: ImageVector, label: String, enabled: Boolean = true, click: () 
 }
 
 @Composable
-private fun SystemBars(dark: Boolean, fullscreen: Boolean, wallpaperBehindNavigation: Boolean) {
+private fun SystemBars(dark: Boolean, fullscreen: Boolean) {
     val window = LocalActivity.current?.window ?: return
-    LaunchedEffect(window, fullscreen, dark, wallpaperBehindNavigation) {
+    LaunchedEffect(window, fullscreen, dark) {
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.isAppearanceLightStatusBars = !dark && !fullscreen
-        controller.isAppearanceLightNavigationBars = !dark && !wallpaperBehindNavigation && !fullscreen
+        controller.isAppearanceLightNavigationBars = !dark && !fullscreen
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         if (fullscreen) controller.hide(WindowInsetsCompat.Type.systemBars())
         else controller.show(WindowInsetsCompat.Type.systemBars())
@@ -181,7 +180,6 @@ private fun BrowserScreen(b: Browser) {
         }
     }
     val style = RevoTheme.current
-    val backdrop = home && look.wallpaper
     val base = lerp(c.bg, look.scene.seed, if (style.dark) .18f else .23f)
     val bg = remember(c, base) { Brush.verticalGradient(listOf(base, lerp(c.bg, c.accent, .052f), base)) }
     val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.waterfall)
@@ -198,8 +196,7 @@ private fun BrowserScreen(b: Browser) {
         val wide = useSidebar(usable.value, maxHeight.value)
         val flat = !wide && usable >= 530.dp && maxHeight < 500.dp
         val gesture = remember(t.id) { TabGesture() }
-        SystemBars(style.dark, t.fullscreen || (b.compact && look.immersive),
-            backdrop && (wide || b.compact))
+        SystemBars(style.dark, t.fullscreen || (b.compact && look.immersive))
         LaunchedEffect(wide) { if (!wide) b.single() }
         val chrome = !b.compact && !t.fullscreen
         val sidebar = wide && chrome
@@ -220,7 +217,7 @@ private fun BrowserScreen(b: Browser) {
         val density = LocalDensity.current
         val controls = phone && (home || overlay || WindowInsets.ime.getBottom(density) <= bars.getBottom(density))
         val hidden = remember(t.id, t.url, controls, flat) { mutableStateOf(false) }
-        val floating = controls && !flat && (bottom || home)
+        val floating = controls && !flat && bottom
         // With three-button navigation the last link would land beneath a system
         // button after the browser controls slide away. Gesture navigation can
         // keep the same full-height surface for both states.
@@ -244,9 +241,7 @@ private fun BrowserScreen(b: Browser) {
         val blurAddress = controls && (floating || flat) && (bar.currentState || bar.targetState)
         PanelHost(b, wide, overlay, blurAddress, expanded.takeIf { sideAddress }) { glass ->
             val layer = if (glass == null) Modifier else Modifier.hazeSource(glass)
-            RevoGlassHost(layer.fillMaxSize(), background = {
-                if (backdrop) Landscape(look.scene, Modifier.fillMaxSize())
-            }) {
+            Box(layer.fillMaxSize()) {
                 Row(Modifier.fillMaxSize()) {
                     @Composable
                     fun Dock() {
@@ -258,7 +253,7 @@ private fun BrowserScreen(b: Browser) {
                     // Clip the wider of the old and new web viewports during the slide. Only
                     // resize Gecko once, rather than forcing a web layout on every frame.
                     val anchor = if (look.right) Alignment.Start else Alignment.End
-                    val pageWidth = if (home || instant) Modifier.fillMaxWidth()
+                    val pageWidth = if (instant) Modifier.fillMaxWidth()
                         else Modifier.wrapContentWidth(anchor, unbounded = true).width(viewport)
                     Box(Modifier.weight(1f).fillMaxHeight().clipToBounds().then(pageWidth)) {
                         val contentSafe = if (drawBehind) {
@@ -268,15 +263,14 @@ private fun BrowserScreen(b: Browser) {
                             start = if (look.right) outer else 0.dp, end = if (look.right) 0.dp else outer,
                             top = outer, bottom = outer)) {
                             if (sidebar && !sideAddress) TabletBar(b)
-                            if (phone && !home && !bottom) AddressField(b, Modifier.fillMaxWidth()
+                            if (phone && !bottom) AddressField(b, Modifier.fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 9.dp).switchOnSwipe(b, gesture), raised = true)
                             if (t.reading && !t.fullscreen) ReaderControls(b.reader)
                             Box(Modifier.weight(1f).fillMaxWidth()) {
                                 // Keep the live page behind the floating address field.
                                 val swipe = if (controls && !home) Modifier.observePageSwipe(hidden) else Modifier
                                 Box(Modifier.matchParentSize().tabMotion(b, gesture, wide).then(swipe)) {
-                                    if (home) Home(b, wide, bottomInset)
-                                    else Pages(b, wide, sidebar, with(density) { bottomInset.roundToPx() }, hidden.value)
+                                    Pages(b, wide, sidebar, bottomInset, hidden.value)
                                 }
                                 if (b.compact && !t.fullscreen) {
                                     RevoGlassCard(Modifier.align(if (look.right) Alignment.CenterEnd else Alignment.CenterStart)
@@ -313,9 +307,7 @@ private fun SidebarSlot(b: Browser, width: State<Dp>, expanded: Dp, insets: Wind
         val child = measurable.measure(constraints.copy(minWidth = pixels, maxWidth = pixels))
         layout(pixels, child.height) { child.placeRelative(0, 0) }
     }) {
-        if (b.tab.url.isBlank() && b.look.wallpaper && RevoTheme.current.blurEnabled && RevoTheme.supportsBlur) {
-            RevoGlassCard(Modifier.matchParentSize(), shape = RectangleShape, glass = RevoGlass.Bar, maxOffset = 0.dp) {}
-        } else Spacer(Modifier.matchParentSize().background(background))
+        Spacer(Modifier.matchParentSize().background(background))
         SwapContent(b.look.collapsed, Modifier.fillMaxSize().windowInsetsPadding(insets)) { rail ->
             Box(Modifier.fillMaxSize().wrapContentWidth(anchor, unbounded = true)
                 .width(if (rail) 62.dp else expanded)) {

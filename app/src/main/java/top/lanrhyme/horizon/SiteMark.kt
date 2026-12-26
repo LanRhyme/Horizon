@@ -36,14 +36,22 @@ internal fun Modifier.siteAction(shape: Shape, onClick: () -> Unit): Modifier {
 @Composable
 fun HorizonMark(size: Dp) {
     val shape = RevoSmoothCornerShape(size * .32f)
-    Canvas(Modifier.size(size).clip(shape).background(Brush.verticalGradient(
-        listOf(Color(0xff768feb), Color(0xff42558b)))).glassBorder(shape)) {
+    Box(Modifier.size(size).clip(shape).background(Brush.verticalGradient(
+        listOf(Color(0xff768feb), Color(0xff42558b)))).glassBorder(shape), Alignment.Center) {
+        HorizonSymbol(size * .68f, Color.White)
+    }
+}
+
+@Composable
+internal fun HorizonSymbol(size: Dp, ink: Color) {
+    Canvas(Modifier.size(size)) {
         val w = this.size.width
-        drawArc(Color(0xffffdfaa), 180f, 180f, true, Offset(.247f*w,.238f*w), Size(.506f*w,.506f*w))
+        drawArc(Brush.verticalGradient(listOf(Color(0xffffc67b), Color(0xffef8459)), .10f*w, .48f*w),
+            180f, 180f, true, Offset(.13f*w,.10f*w), Size(.74f*w,.74f*w))
         for (i in 0..2) {
-            val x = w * (.16f + .083f*i)
-            val y = w * (.56f + i*.096f)
-            drawLine(Color.White.copy(1f-.18f*i), Offset(x,y), Offset(w-x,y), .048f*w, StrokeCap.Round)
+            val x = w * (.035f + .13f*i)
+            val y = w * (.59f + i*.136f)
+            drawLine(ink.copy(1f-.18f*i), Offset(x,y), Offset(w-x,y), .069f*w, StrokeCap.Round)
         }
     }
 }
@@ -66,7 +74,7 @@ private val brands = mapOf(
 )
 
 @Composable
-fun SiteMark(url: String, size: Dp, tile: Boolean = false, privateMode: Boolean = false, favorite: Boolean = false) {
+fun SiteMark(url: String, size: Dp, tile: Boolean = false, privateMode: Boolean = false) {
     val color = RevoTheme.colors
     if (privateMode) {
         Icon(Tabler.EyeOff, "隐私标签", Modifier.size(size), tint = color.accent)
@@ -77,15 +85,12 @@ fun SiteMark(url: String, size: Dp, tile: Boolean = false, privateMode: Boolean 
     val brand = remember(host) { brands.entries.find { host == it.key || host.endsWith("." + it.key) }?.value }
     val ink = brand?.let { Color(it.second) } ?: color.accent
     val onDark = RevoTheme.current.dark && !tile
-    val inverted = favorite && brand != null && brand.first in listOf(R.drawable.site_github,
-        R.drawable.site_bilibili, R.drawable.site_zhihu, R.drawable.site_douban, R.drawable.site_reddit)
-    val paper = if (inverted) ink else Color.White
-    val shape = RevoSmoothCornerShape(size * if (favorite) .245f else .33f)
-    Box(Modifier.size(size).then(if (tile) Modifier.clip(shape).background(paper).glassBorder(shape)
+    val shape = RevoSmoothCornerShape(size * .33f)
+    Box(Modifier.size(size).then(if (tile) Modifier.clip(shape).background(Color.White).glassBorder(shape)
         else Modifier), Alignment.Center) {
         if (brand != null) {
-            Icon(painterResource(brand.first), null, Modifier.size(if (favorite) size * .60f else if (tile) size * .53f else size * .9f),
-                tint = if (inverted) Color.White else if (onDark) lerp(ink, Color.White, if (ink.luminance() < .1f) .88f else .23f) else ink)
+            Icon(painterResource(brand.first), null, Modifier.size(if (tile) size * .53f else size * .9f),
+                tint = if (onDark) lerp(ink, Color.White, if (ink.luminance() < .1f) .88f else .23f) else ink)
         } else {
             val initial = host.take(1).uppercase().ifBlank { "•" }
             val tint = remember(host, onDark) {

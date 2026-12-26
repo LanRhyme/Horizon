@@ -254,42 +254,43 @@ private fun Path.fir(x: Float, y: Float, h: Float, random: Random) {
     close()
 }
 
-// Layered gradients leave a quiet area for the start page and colour the glass
-// at the window edges. Rendered into the same size-bounded cache as the lake.
+// A quiet sky behind the shortcuts, with the brighter part of the tide near
+// the lower edge. This uses the same bounded bitmap cache as the lake scenes.
 private fun DrawScope.paintTide(night: Boolean) {
     val w = size.width
     val h = size.height
     fun color(day: Long, dark: Long) = Color(if (night) dark else day)
-    drawRect(Brush.linearGradient(listOf(
-        color(0xffe5f4ff, 0xff1a203a), color(0xfff3f4ff, 0xff17213c), color(0xffffe0d8, 0xff42305d)),
-        Offset(0f, 0f), Offset(w * .68f, h * .86f)))
-    fun wave(start: Float, x1: Float, y1: Float, x2: Float, y2: Float, end: Float,
-             left: Color, middle: Color, right: Color) {
-        val path = Path().apply {
-            moveTo(0f, start * h)
-            cubicTo(x1 * w, y1 * h, x2 * w, y2 * h, w, end * h)
+    drawRect(Brush.verticalGradient(
+        0f to color(0xffebf3fd, 0xff0f1727),
+        .48f to color(0xfff5f7ff, 0xff19253c),
+        .78f to color(0xffdbe8fb, 0xff304669),
+        1f to color(0xffbdd1f1, 0xff253652),
+    ))
+    fun haze(x: Float, y: Float, radius: Float, tint: Color) {
+        drawRect(Brush.radialGradient(listOf(tint, tint.copy(alpha = 0f)),
+            center = Offset(w * x, h * y), radius = size.minDimension * radius))
+    }
+    haze(.08f, .46f, .88f, color(0x78d2eeff, 0x38237793))
+    haze(.85f, .59f, .72f, color(0x88ffdad5, 0x484a4577))
+    haze(.78f, .77f, .46f, color(0xa6ffdfa9, 0x55c87977))
+
+    fun swell(y: Float, y1: Float, y2: Float, end: Float, left: Color, right: Color) {
+        val edge = Path().apply {
+            moveTo(0f, y * h)
+            cubicTo(.32f * w, y1 * h, .69f * w, y2 * h, w, end * h)
+        }
+        val water = Path().apply {
+            addPath(edge)
             lineTo(w, h)
             lineTo(0f, h)
             close()
         }
-        drawPath(path, Brush.linearGradient(listOf(left, middle, right),
-            Offset(0f, start * h), Offset(w, end * h)))
+        drawPath(water, Brush.horizontalGradient(listOf(left, right)))
+        drawPath(edge, Color.White.copy(if (night) .085f else .40f), style = Stroke(1.dp.toPx()))
     }
-    wave(.46f, .27f, .87f, .57f, .19f, .27f,
-        color(0xffc4deff, 0xff214c75), color(0xffeedcff, 0xff393969), color(0xffffd9d4, 0xff813f63))
-    wave(.73f, .52f, .71f, .63f, .34f, .41f,
-        color(0xff91d6fe, 0xff185780), color(0xffc4c2ff, 0xff454294), color(0xfffea6b6, 0xffcc5876))
-    wave(.53f, .22f, .73f, .56f, .89f, .47f,
-        color(0xff94e2ff, 0xff1782ad), color(0xff809fff, 0xff495abf), color(0xffc391fb, 0xff8e46b1))
-    wave(.60f, .29f, .97f, .76f, .66f, .62f,
-        color(0xff57c3f8, 0xff116797), color(0xff517ce2, 0xff203e96), color(0xff9b8af7, 0xff593bb4))
-    wave(.91f, .32f, .84f, .64f, .92f, .69f,
-        color(0xff6dbeff, 0xff1b3965), color(0xff7492fe, 0xff15285e), color(0xff7184ed, 0xff332361))
-    fun glow(cx: Float, cy: Float, tint: Color) {
-        drawRect(Brush.radialGradient(listOf(tint, tint.copy(alpha = 0f)),
-            center = Offset(w * cx, h * cy), radius = size.minDimension * .59f))
-    }
-    glow(.03f, .64f, color(0x88cdfdff, 0x660bcaed))
-    glow(.92f, .41f, color(0x80ffe6bb, 0x48ff8974))
-    glow(.63f, .76f, color(0x656461ef, 0x525743ff))
+    swell(.72f, .89f, .59f, .66f, color(0x667bc5e8, 0x574579a5), color(0x4bc3ace8, 0x60494682))
+    swell(.65f, .78f, .88f, .73f, color(0x6686c9ee, 0x68406f9e), color(0x47c3a9ed, 0x695d5d9f))
+    swell(.86f, .69f, .95f, .77f, color(0x748bbde9, 0x70255079), color(0x6d98abe6, 0x62404c87))
+    swell(.83f, .98f, .83f, .85f, color(0x577bacdf, 0xab193559), color(0x73a389d5, 0x92313264))
+    haze(.20f, .95f, .62f, color(0x558ee5f8, 0x3924809c))
 }

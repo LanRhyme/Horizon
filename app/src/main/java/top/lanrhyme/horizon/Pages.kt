@@ -32,7 +32,7 @@ fun SplitPicker(b: Browser) {
 }
 
 @Composable
-fun Pages(b: Browser, wide: Boolean, framed: Boolean, toolbarHeightPx: Int, toolbarHidden: Boolean) {
+fun Pages(b: Browser, wide: Boolean, framed: Boolean, bottomInset: Dp, toolbarHidden: Boolean) {
     val split = b.split?.takeIf { wide && !b.tab.fullscreen }
     val pages = split?.let { listOf(it.first, it.second) } ?: listOf(b.tab)
     val paired = split != null
@@ -79,13 +79,15 @@ fun Pages(b: Browser, wide: Boolean, framed: Boolean, toolbarHeightPx: Int, tool
                         Box(Modifier.fillMaxSize()) {
                             val session = page.session
                             when {
+                                page.url.isBlank() -> Home(b, wide, bottomInset)
                                 page.error -> RevoEmptyState("无法加载网页", Modifier.align(Alignment.Center),
                                     description = "请检查网址和网络连接", icon = { Icon(Tabler.CloudOff, null) },
                                     action = { RevoButton({ b.select(page); b.reload() }) { Text("重新加载") } })
                                 session != null -> EmbeddedPage(session, overlay = true,
-                                    toolbarHeightPx = toolbarHeightPx, toolbarHidden = toolbarHidden)
+                                    toolbarHeightPx = with(LocalDensity.current) { bottomInset.roundToPx() },
+                                    toolbarHidden = toolbarHidden)
                             }
-                            if (!page.error && !page.fullscreen && session != null) {
+                            if (!page.error && !page.fullscreen && page.url.isNotBlank() && session != null) {
                                 PageLoadOverlay(page, session, b.panel == Panel.None)
                             }
                         }
