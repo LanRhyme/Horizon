@@ -1,6 +1,7 @@
 package top.lanrhyme.horizon
 
 import android.content.SharedPreferences
+import top.reverienook.revo.ui.*
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 import androidx.compose.runtime.*
@@ -14,6 +15,21 @@ enum class Scene(val label: String, val seed: Color) {
 }
 
 class BrowserLook(private val prefs: SharedPreferences) {
+    var dense by flag("dense", false)
+    var showFooter by flag("showFooter", true)
+    var showSeconds by flag("showSeconds", false)
+    var hour24 by flag("hour24", true)
+    var showDate by flag("showDate", true)
+    var wallpaper by flag("wallpaper", true)
+    var immersive by flag("immersive", false)
+    var bottomAddress by flag("bottomAddress", false)
+    var hidePrivate by flag("securePrivate", true)
+    var followAccent by flag("followAccent", false)
+    var radius by number("radius", 18, 0..28)
+    var motionStyle by number("motion", 0, RevoMotion.entries.indices)
+    val motion get() = RevoMotion.entries[motionStyle] != RevoMotion.Off
+    var contrast by number("contrast", 1, RevoContrast.entries.indices)
+    var palette by number("palette", 0, RevoPalette.entries.indices)
     var collapsed by flag("collapsed", false)
     var right by flag("sidebarRight", false)
     var essentials by flag("showEssentials", true)
@@ -24,6 +40,15 @@ class BrowserLook(private val prefs: SharedPreferences) {
         private set
     var scene by mutableStateOf(Scene.entries.find { it.name == prefs.getString("scene", null) } ?: Scene.Dusk)
         private set
+
+    private fun number(key: String, initial: Int, range: IntRange) = object : ReadWriteProperty<Any?, Int> {
+        private var current by mutableIntStateOf(prefs.getInt(key, initial).coerceIn(range))
+        override fun getValue(thisRef: Any?, property: KProperty<*>) = current
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: Int) {
+            current = value.coerceIn(range)
+            prefs.edit { putInt(key, current) }
+        }
+    }
 
     private fun flag(key: String, initial: Boolean) = object : ReadWriteProperty<Any?, Boolean> {
         private var current by mutableStateOf(prefs.getBoolean(key, initial))

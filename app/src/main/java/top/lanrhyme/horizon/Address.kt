@@ -7,9 +7,10 @@ enum class Engine(val label: String, private val base: String) {
     Bing("必应", "https://www.bing.com/search?q="),
     Google("Google", "https://www.google.com/search?q="),
     Baidu("百度", "https://www.baidu.com/s?wd="),
-    DuckDuckGo("DuckDuckGo", "https://duckduckgo.com/?q=");
+    DuckDuckGo("DuckDuckGo", "https://duckduckgo.com/?q="),
+    Custom("自定义", "");
 
-    fun resolve(input: String): String? {
+    fun resolve(input: String, template: String = ""): String? {
         val text = input.trim()
         if (text.isEmpty()) return null
         val explicit = text.startsWith("https://", true) || text.startsWith("http://", true)
@@ -20,8 +21,19 @@ enum class Engine(val label: String, private val base: String) {
             (host.contains('.') || host == "localhost" || uri.host?.startsWith("[") == true ||
                 (explicit && host.isNotEmpty()))) return candidate
         if (explicit || Regex("^[a-zA-Z][\\w+.-]*:").containsMatchIn(text)) return null
-        return base + URLEncoder.encode(text, "UTF-8")
+        val encoded = URLEncoder.encode(text, "UTF-8")
+        if (this == Custom) return template.takeIf(::validSearchTemplate)?.replace("%s", encoded)
+        return base + encoded
     }
+}
+
+// A search term may only replace a path or query value, never part of the origin.
+internal fun validSearchTemplate(template: String): Boolean {
+    if (template.length > 2048 || "%s" !in template || template.indexOf("%s") != template.lastIndexOf("%s")) return false
+    val parsed = runCatching { URI(template.replace("%s", "term")) }.getOrNull() ?: return false
+    if (!parsed.scheme.equals("https", true) || parsed.host.isNullOrBlank() || parsed.rawUserInfo != null ||
+        parsed.rawFragment != null || parsed.port == 0 || parsed.port > 65535) return false
+    return template.indexOf("%s") >= "https://".length + parsed.rawAuthority.length
 }
 
 internal object AccountOrigin {
