@@ -8,6 +8,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -32,6 +33,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.*
+import dev.chrisbanes.haze.hazeSource
 import top.reverienook.revo.ui.*
 
 class MainActivity : ComponentActivity() {
@@ -200,7 +202,7 @@ private fun BrowserScreen(b: Browser) {
         val flat = !wide && usable >= 530.dp && maxHeight < 500.dp
         val gesture = remember(t.id) { TabGesture() }
         SystemBars(style.dark, t.fullscreen || (b.compact && look.immersive),
-            backdrop && (wide || look.scene != Scene.Tide))
+            backdrop && (wide || b.compact))
         LaunchedEffect(wide) { if (!wide) b.single() }
         val chrome = !b.compact && !t.fullscreen
         val sidebar = wide && chrome
@@ -237,7 +239,13 @@ private fun BrowserScreen(b: Browser) {
         val contentInsets = if (sidebar) safe.only(contentSides + WindowInsetsSides.Vertical) else safe
         val sideEdge = if (look.right) WindowInsetsSides.End else WindowInsetsSides.Start
 
-        PanelHost(b, wide, overlay) { layer ->
+        val showBar = controls && !hidden.value && b.panel != Panel.Search
+        val bar = remember(controls) { MutableTransitionState(showBar) }
+        bar.targetState = showBar
+        // Keep the glass alive until the field has slid completely offscreen.
+        val blurAddress = controls && (floating || flat) && (bar.currentState || bar.targetState)
+        PanelHost(b, wide, overlay, blurAddress) { glass ->
+            val layer = if (glass == null) Modifier else Modifier.hazeSource(glass)
             RevoGlassHost(layer.fillMaxSize(), background = {
                 if (backdrop) Landscape(look.scene, Modifier.fillMaxSize())
             }) {
@@ -266,7 +274,7 @@ private fun BrowserScreen(b: Browser) {
                                 .padding(horizontal = 16.dp, vertical = 9.dp).switchOnSwipe(b, gesture), raised = true)
                             if (t.reading && !t.fullscreen) ReaderControls(b.reader)
                             Box(Modifier.weight(1f).fillMaxWidth()) {
-                                // The page paints all the way through the gaps between phone controls.
+                                // Keep the live page behind the floating address field.
                                 val swipe = if (controls && !home) Modifier.observePageSwipe(hidden) else Modifier
                                 Box(Modifier.matchParentSize().tabMotion(b, gesture, wide).then(swipe)) {
                                     if (home) Home(b, wide, bottomInset)
@@ -282,14 +290,12 @@ private fun BrowserScreen(b: Browser) {
                             }
                             if (b.panel == Panel.Find) FindBar(b)
                         }
-                        if (controls) {
-                            PhoneBar(b, flat, floating, gesture, visible = !hidden.value && b.panel != Panel.Search,
-                                modifier = Modifier.align(Alignment.BottomCenter)
-                                    .windowInsetsPadding(bars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)))
-                        }
                     }
                     if (look.right) Dock()
                 }
+            }
+            if (controls) {
+                PhoneBar(b, flat, floating, gesture, bar, bars, glass, Modifier.align(Alignment.BottomCenter))
             }
         }
         WebDialog(b)

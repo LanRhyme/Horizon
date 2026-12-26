@@ -8,11 +8,16 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.key.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Article
@@ -22,7 +27,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.*
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -32,7 +39,8 @@ import top.reverienook.revo.ui.*
 private val Panel?.frosted get() = this == Panel.Search || this == Panel.Tabs || this == Panel.Tools
 
 @Composable
-internal fun PanelHost(b: Browser, wide: Boolean, visible: Boolean, content: @Composable (Modifier) -> Unit) {
+internal fun PanelHost(b: Browser, wide: Boolean, visible: Boolean, blurAddress: Boolean,
+                       content: @Composable (HazeState?) -> Unit) {
     val target = b.panel.takeIf { visible }
     val motion = RevoTheme.motion
     val scrim = RevoTheme.colors.scrim
@@ -63,11 +71,11 @@ internal fun PanelHost(b: Browser, wide: Boolean, visible: Boolean, content: @Co
             progress.animateTo(1f, motion.timing(duration))
         }
     }
-    // Only record the browser behind an open translucent panel. Never include
-    // the dim layer, the panel itself, or a private page in the blur source.
-    val glass = if ((target.frosted || shown.frosted) && !b.tab.privateMode &&
+    // The address field and panels sample only the page and wallpaper, never
+    // their own controls, the scrim, or a private tab.
+    val glass = if ((blurAddress || target.frosted || shown.frosted) && !b.tab.privateMode &&
         RevoTheme.current.blurEnabled && RevoTheme.supportsBlur) rememberHazeState(blurEnabled = true) else null
-    content(if (glass == null) Modifier else Modifier.hazeSource(glass))
+    content(glass)
     if (!visible && shown == null && darkness == 0f) return
     // The scrim owns the whole window. Only the panel avoids bars and the keyboard.
     Box(Modifier.fillMaxSize()) {
@@ -150,7 +158,8 @@ private fun Panels(b: Browser, wide: Boolean, panel: Panel, modifier: Modifier, 
     }
     val shape = RevoSmoothCornerShape(RevoTheme.corners.dialog)
     val color = if (drawer) androidx.compose.ui.graphics.lerp(c.bg, b.look.scene.seed, .12f) else c.bg
-    val fill = if (glass != null && panel.frosted) {
+    val phoneSearch = search && !wide
+    val fill = if (glass != null && panel.frosted && !phoneSearch) {
         val alpha = if (b.tab.url.isNotEmpty()) .95f else .92f
         val style = remember(color, c.bg, alpha) {
             HazeStyle(backgroundColor = c.bg, tint = HazeTint(color.copy(alpha = alpha)),
@@ -171,7 +180,6 @@ private fun Panels(b: Browser, wide: Boolean, panel: Panel, modifier: Modifier, 
         // Keep the search field anchored while the keyboard animates, including
         // when the remaining height crosses the desktop/phone layout threshold.
         val top = if (search && wide) (maxHeight - 240.dp).coerceIn(0.dp, 44.dp) else 0.dp
-        val phoneSearch = search && !wide
         // On phones only the suggestions get a panel. The field and the two
         // actions each have their own surface above the keyboard.
         val card = Modifier.shadow(18.dp, shape, clip = false).clip(shape).then(fill).glassBorder(shape)
@@ -199,7 +207,7 @@ private fun Panels(b: Browser, wide: Boolean, panel: Panel, modifier: Modifier, 
                 Panel.Privacy -> PrivacyPanel(b)
                 Panel.Passwords -> PasswordPanel(b.sync.passwords)
                 Panel.Account -> AccountPanel(b)
-                Panel.Search -> Search(b, shortSearch, bottom = !wide, modifier = card)
+                Panel.Search -> Search(b, shortSearch, phoneSearch, glass, modifier = card)
                 Panel.Tabs -> if (wide) Sidebar(b, rail = false, drawer = true) else PhoneTabs(b)
                 Panel.History, Panel.Bookmarks -> LibraryPanel(b, panel == Panel.History)
                 Panel.Settings, Panel.Customize -> BrowserSettings(b, wide, panel == Panel.Customize)
@@ -223,8 +231,54 @@ fun LinkRow(link: Link, open: () -> Unit, trailing: @Composable () -> Unit = {})
     }
 }
 
+// RevoSearchBar paints a solid fill. Use the address surface under the editor
+// so the blur never fades the caret, text or clear button.
 @Composable
-private fun ColumnScope.Search(b: Browser, compact: Boolean, bottom: Boolean, modifier: Modifier = Modifier) {
+private fun PhoneSearchField(
+    query: String,
+    onChange: (String) -> Unit,
+    onSearch: (String) -> Unit,
+    glass: HazeState?,
+    modifier: Modifier = Modifier,
+) {
+    val colors = RevoTheme.colors
+    val focus = LocalFocusManager.current
+    val hint = "搜索或输入网址"
+    BasicTextField(
+        value = query, onValueChange = onChange, singleLine = true,
+        textStyle = LocalTextStyle.current.copy(color = colors.text, fontSize = 15.sp),
+        cursorBrush = SolidColor(colors.accent),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = {
+            focus.clearFocus()
+            onSearch(query)
+        }),
+        modifier = modifier.heightIn(min = 44.dp).shadow(6.dp, CircleShape)
+            .addressSurface(glass, colors.panelHi).glassBorder(CircleShape)
+            .border(1.dp, colors.accent.copy(alpha = .68f), CircleShape)
+            .semantics { contentDescription = hint }
+            .onPreviewKeyEvent {
+                if (it.key == Key.Escape && it.type == KeyEventType.KeyDown && query.isNotEmpty()) {
+                    onChange("")
+                    true
+                } else false
+            }.padding(start = 14.dp, end = 5.dp),
+    ) { editor ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Search, null, Modifier.size(19.dp), tint = colors.text)
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (query.isEmpty()) Text(hint, color = colors.text.copy(alpha = .82f), fontSize = 14.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                editor()
+            }
+            if (query.isNotEmpty()) ChromeAction(Icons.Rounded.Cancel, "清空", size = 36.dp) { onChange("") }
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.Search(b: Browser, compact: Boolean, bottom: Boolean, glass: HazeState?, modifier: Modifier = Modifier) {
     var query by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     val options = b.options
@@ -239,9 +293,10 @@ private fun ColumnScope.Search(b: Browser, compact: Boolean, bottom: Boolean, mo
         val button = if (bottom) Modifier.size(44.dp).shadow(5.dp, CircleShape)
             .background(RevoTheme.colors.bg) else Modifier
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val input = if (bottom) Modifier.shadow(6.dp, CircleShape).background(RevoTheme.colors.bg) else Modifier
-            RevoSearchBar(query, { query = it }, "搜索或输入网址", "清空", Modifier.weight(1f).then(input).focusRequester(focus),
-                onSearch = { if (it.isNotBlank()) b.navigate(it) })
+            val input = Modifier.weight(1f).focusRequester(focus)
+            val submit: (String) -> Unit = { if (it.isNotBlank()) b.navigate(it) }
+            if (bottom) PhoneSearchField(query, { query = it }, submit, glass, input)
+            else RevoSearchBar(query, { query = it }, "搜索或输入网址", "清空", input, onSearch = submit)
             if (compact || bottom) Box(button, Alignment.Center) {
                 var menu by remember { mutableStateOf(false) }
                 ChromeAction(Icons.Outlined.Tune, "搜索引擎 · ${selected.label}", size = 44.dp) { menu = true }

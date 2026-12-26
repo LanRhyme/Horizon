@@ -2,6 +2,7 @@ package top.lanrhyme.horizon
 
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.*
@@ -19,11 +20,13 @@ import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.core.net.toUri
+import dev.chrisbanes.haze.*
 import top.reverienook.revo.ui.*
 
 private enum class Symbol { Back, Forward, Share, Add, Book, Tabs, Page }
@@ -102,28 +105,38 @@ private fun Glyph(symbol: Symbol, tint: Color) {
     }
 }
 
-private val LocalControlSurface = staticCompositionLocalOf { Color.Unspecified }
-
 @Composable
-private fun Control(symbol: Symbol, label: String, enabled: Boolean = true, color: Color = LocalContentColor.current,
+private fun Control(symbol: Symbol, label: String, enabled: Boolean = true, color: Color = RevoTheme.colors.accent,
                     longLabel: String? = null, longPress: (() -> Unit)? = null, click: () -> Unit) {
-    val surface = LocalControlSurface.current
-    Box(Modifier.size(if (longPress == null) 44.dp else 48.dp), Alignment.Center) {
-        if (symbol != Symbol.Page && surface.isSpecified) {
-            Box(Modifier.size(40.dp).shadow(3.dp, CircleShape).background(surface))
-        }
-        if (longPress == null) {
-            RevoIconButton(label, click, enabled = enabled, size = 44.dp, tint = color) { tint, _ -> Glyph(symbol, tint) }
-        } else {
-            Box(Modifier.size(48.dp).clip(CircleShape)
-                .combinedClickable(role = Role.Button, onLongClickLabel = longLabel, onLongClick = longPress, onClick = click)
-                .semantics { contentDescription = label }, Alignment.Center) { Glyph(symbol, color) }
-        }
+    if (longPress == null) {
+        RevoIconButton(label, click, enabled = enabled, size = 44.dp, tint = color) { tint, _ -> Glyph(symbol, tint) }
+    } else {
+        Box(Modifier.size(48.dp).clip(CircleShape)
+            .combinedClickable(role = Role.Button, onLongClickLabel = longLabel, onLongClick = longPress, onClick = click)
+            .semantics { contentDescription = label }, Alignment.Center) { Glyph(symbol, color) }
     }
 }
 
 @Composable
-internal fun AddressField(b: Browser, modifier: Modifier, raised: Boolean = false) {
+internal fun Modifier.addressSurface(glass: HazeState?, fallback: Color): Modifier {
+    if (glass == null) return background(fallback)
+    val base = RevoTheme.colors.bg
+    val dark = RevoTheme.current.dark
+    val style = remember(base, dark) {
+        // A white website can sit underneath the dark theme and vice versa.
+        val tint = if (dark) base.copy(alpha = .69f) else Color.White.copy(alpha = .61f)
+        HazeStyle(
+            backgroundColor = base,
+            tint = HazeTint(tint),
+            blurRadius = 24.dp,
+            noiseFactor = .02f,
+        )
+    }
+    return hazeEffect(state = glass, style = style)
+}
+
+@Composable
+internal fun AddressField(b: Browser, modifier: Modifier, raised: Boolean = false, glass: HazeState? = null) {
     val page = b.tab
     val home = page.url.isBlank()
     val c = RevoTheme.colors
@@ -137,7 +150,7 @@ internal fun AddressField(b: Browser, modifier: Modifier, raised: Boolean = fals
     }
     Row(modifier.height(if (raised) 50.dp else 44.dp)
         .shadow(if (raised) 11.dp else 3.dp, shape, ambientColor = Color.Black.copy(.42f),
-            spotColor = Color.Black.copy(.40f)).background(surface).glassBorder(shape)
+            spotColor = Color.Black.copy(.40f)).addressSurface(glass, surface).glassBorder(shape)
         .clickable(role = Role.Button) { b.panel = Panel.Search }.padding(horizontal = if (raised) 7.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Control(Symbol.Page, "页面菜单", color = text) { b.panel = Panel.Tools }
@@ -151,11 +164,11 @@ internal fun AddressField(b: Browser, modifier: Modifier, raised: Boolean = fals
             }
             Icon(icon, contentDescription = if (insecure) "未加密连接" else null,
                 modifier = Modifier.size(if (home) 17.dp else 14.dp),
-                tint = if (insecure) c.warning else text.copy(.62f))
+                tint = if (insecure) c.warning else text.copy(if (glass != null) .82f else .62f))
             Spacer(Modifier.width(5.dp))
             val host = remember(page.url) { page.url.toUri().authority.orEmpty().substringAfterLast('@').removePrefix("www.") }
             Text(if (!home) host else if (page.privateMode) "隐私搜索或输入网址" else "搜索或输入网址",
-                color = text.copy(if (home) .68f else 1f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                color = text.copy(if (home) .82f else 1f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         when {
             home -> Spacer(Modifier.width(44.dp))
@@ -200,35 +213,34 @@ internal fun phoneBarHeight(floating: Boolean) = PhoneBarHeight + if (floating) 
 
 @Composable
 internal fun PhoneBar(b: Browser, flat: Boolean, floating: Boolean, gesture: TabGesture,
-                      visible: Boolean, modifier: Modifier) {
+                      visible: MutableTransitionState<Boolean>, bars: WindowInsets, glass: HazeState?, modifier: Modifier) {
     val motion = RevoTheme.motion
     AnimatedVisibility(visible, modifier,
         enter = slideInVertically(motion.timing(210)) { it },
         exit = slideOutVertically(motion.timing(165, leaving = true)) { it }) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (floating) AddressField(b, Modifier.widthIn(max = 600.dp).fillMaxWidth().height(FloatingAddressHeight)
-                .padding(horizontal = 18.dp, vertical = 12.dp).switchOnSwipe(b, gesture), raised = true)
-            PhoneActions(b, flat, gesture)
+            if (floating) AddressField(b, Modifier.windowInsetsPadding(bars.only(WindowInsetsSides.Horizontal))
+                .widthIn(max = 600.dp).fillMaxWidth().height(FloatingAddressHeight)
+                .padding(horizontal = 18.dp, vertical = 12.dp).switchOnSwipe(b, gesture), raised = true, glass = glass)
+            PhoneActions(b, flat, gesture, bars, glass)
         }
     }
 }
 
 @Composable
-private fun PhoneActions(b: Browser, flat: Boolean, gesture: TabGesture) {
-    val home = b.tab.url.isBlank()
-    val surface = if (home) Color.Unspecified else if (RevoTheme.current.dark) Color(0xff383941) else Color.White
-    val tint = when {
-        !home || !b.look.wallpaper -> RevoTheme.colors.accent
-        b.look.scene == Scene.Tide && !RevoTheme.current.dark -> Color(0xff122039)
-        else -> Color.White
-    }
-    CompositionLocalProvider(LocalControlSurface provides surface, LocalContentColor provides tint) {
-        Row(Modifier.fillMaxWidth().height(PhoneBarHeight).switchOnSwipe(b, gesture)
-            .padding(horizontal = if (flat) 6.dp else 12.dp),
+private fun PhoneActions(b: Browser, flat: Boolean, gesture: TabGesture, bars: WindowInsets, glass: HazeState?) {
+    val c = RevoTheme.colors
+    // Paint beneath the navigation inset as well. Only the buttons avoid it.
+    Box(Modifier.fillMaxWidth().background(c.bg.copy(alpha = 1f))
+        // Gaps between opaque buttons must not pass taps to the page below.
+        .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
+        HorizontalDivider(color = c.hairline, thickness = Dp.Hairline)
+        Row(Modifier.fillMaxWidth().windowInsetsPadding(bars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+            .height(PhoneBarHeight).switchOnSwipe(b, gesture).padding(horizontal = if (flat) 6.dp else 12.dp),
             if (flat) Arrangement.Start else Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Navigation(b)
-            if (flat) AddressField(b, Modifier.weight(1f).padding(horizontal = 8.dp), raised = true)
-            if (home) NewTab(b) else Share(b)
+            if (flat) AddressField(b, Modifier.weight(1f).padding(horizontal = 8.dp), glass = glass)
+            if (b.tab.url.isBlank()) NewTab(b) else Share(b)
             Control(Symbol.Book, "书签", longLabel = "历史记录", longPress = { b.panel = Panel.History }) {
                 b.panel = Panel.Bookmarks
             }
@@ -239,7 +251,7 @@ private fun PhoneActions(b: Browser, flat: Boolean, gesture: TabGesture) {
 }
 
 @Composable
-internal fun TabletBar(b: Browser) = CompositionLocalProvider(LocalContentColor provides RevoTheme.colors.accent) {
+internal fun TabletBar(b: Browser) {
     val page = b.tab
     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp, start = 5.dp, end = 5.dp),
         verticalAlignment = Alignment.CenterVertically) {
