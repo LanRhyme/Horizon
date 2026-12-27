@@ -42,6 +42,22 @@ internal class Download(
     var displayName by mutableStateOf(name)
 }
 
+internal enum class FileFilter(val label: String) {
+    All("全部"), Pdf("PDF"), Images("图片"), Unfinished("未完成");
+
+    fun matches(file: Download, query: String): Boolean {
+        // Never reveal a private download's real name or type through search results.
+        if (file.privateMode) return this == All && "隐私下载".contains(query.trim())
+        if (!file.displayName.contains(query.trim(), ignoreCase = true)) return false
+        return when (this) {
+            All -> true
+            Pdf -> file.mime.equals("application/pdf", true) || file.displayName.endsWith(".pdf", true)
+            Images -> file.mime.startsWith("image/", true)
+            Unfinished -> file.state != DownloadState.Saved
+        }
+    }
+}
+
 internal class PendingDownload(val item: Download, val input: InputStream) {
     // Held by the ViewModel so a configuration change cannot launch a second picker.
     var launched = false
@@ -189,6 +205,20 @@ class Downloads(
             app.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, item.mime)
                 .addFlags(READ or Intent.FLAG_ACTIVITY_NEW_TASK))
         }.onFailure { message("文件不可用，或未找到可以打开它的应用") }
+    }
+
+    internal fun share(item: Download) {
+        val uri = item.uri ?: return
+        if (item.privateMode || item.state != DownloadState.Saved || uri.scheme != "content") return
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = item.mime
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = android.content.ClipData.newRawUri(item.displayName, uri)
+            addFlags(READ)
+        }
+        runCatching {
+            app.startActivity(Intent.createChooser(send, "分享文件").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { message("无法分享此文件") }
     }
 
     fun clear() {

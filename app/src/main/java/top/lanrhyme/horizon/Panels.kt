@@ -2,6 +2,9 @@ package top.lanrhyme.horizon
 
 import androidx.core.net.toUri
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.draw.drawBehind
@@ -113,7 +116,7 @@ internal fun PanelHost(b: Browser, wide: Boolean, visible: Boolean, blurAddress:
     }
 }
 
-private val Panel?.isLibrary get() = this == Panel.History || this == Panel.Bookmarks
+private val Panel?.isLibrary get() = this == Panel.History || this == Panel.Bookmarks || this == Panel.Reading
 
 @Composable
 private fun Panels(b: Browser, wide: Boolean, panel: Panel, modifier: Modifier, glass: HazeState?, sideSearchWidth: Dp?) {
@@ -134,7 +137,7 @@ private fun Panels(b: Browser, wide: Boolean, panel: Panel, modifier: Modifier, 
         Panel.Passwords -> "登录信息和密码"
         Panel.Account -> "Firefox 账户"
         Panel.Essentials -> "常用网站"
-        Panel.History, Panel.Bookmarks -> "资料库"
+        Panel.History, Panel.Bookmarks, Panel.Reading -> "资料库"
         Panel.Settings, Panel.Customize -> "设置"
         else -> if (b.tab.url.isEmpty()) "浏览工具" else "页面菜单"
     }
@@ -167,6 +170,21 @@ private fun Panels(b: Browser, wide: Boolean, panel: Panel, modifier: Modifier, 
         Modifier.hazeEffect(state = glass, style = style)
     } else Modifier.background(color)
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), align) {
+        val sheet = !wide && !search && !drawer
+        var pull by remember(panel, sheet) { mutableFloatStateOf(0f) }
+        var dragging by remember(panel, sheet) { mutableStateOf(false) }
+        val offset by animateFloatAsState(pull,
+            if (dragging) androidx.compose.animation.core.snap() else RevoTheme.motion.timing<Float>(180),
+            label = "sheetDrag")
+        val density = androidx.compose.ui.platform.LocalDensity.current.density
+        val header = if (!sheet) Modifier else Modifier.draggable(
+            rememberDraggableState { delta -> pull = (pull + delta).coerceAtLeast(0f) },
+            Orientation.Vertical, onDragStarted = { dragging = true }, onDragStopped = { velocity ->
+                if (pull > 82 * density || (pull > 12 * density && velocity > 780 * density)) b.dismissPanel()
+                dragging = false
+                // Carry a dismissed sheet down through the exit fade, never spring it back up.
+                pull = if (b.panel == Panel.None) pull + 52 * density else 0f
+            })
         val gap = if (sideSearch) 4.dp else if (wide) 18.dp else 6.dp
         val shortSearch = search && maxHeight < 214.dp
         val surface = when {
@@ -192,6 +210,7 @@ private fun Panels(b: Browser, wide: Boolean, panel: Panel, modifier: Modifier, 
             .semantics { paneTitle = if (search) "搜索" else if (drawer) "标签侧栏" else title }
             .then(if (drawer && !wide) Modifier.width(minOf(width, maxWidth * .91f))
                 else Modifier.widthIn(max = width).fillMaxWidth()).then(surface)
+            .graphicsLayer { translationY = offset }
             .then(if (phoneSearch) Modifier.padding(horizontal = 6.dp) else card)
             .padding(when {
                 drawer || phoneSearch -> 0.dp
@@ -201,11 +220,16 @@ private fun Panels(b: Browser, wide: Boolean, panel: Panel, modifier: Modifier, 
                 else -> 12.dp
             })) {
             if (!search && !drawer) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RevoSettingHeader(title, Modifier.weight(1f))
-                    ChromeAction(Tabler.X, "关闭", click = b::dismissPanel)
+                Column(header.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (sheet) Box(Modifier.padding(bottom = 5.dp).size(34.dp, 4.dp)
+                        .background(c.subText.copy(.32f), CircleShape))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (tools) MenuHeading(b, Modifier.weight(1f).padding(start = 4.dp))
+                        else RevoSettingHeader(title, Modifier.weight(1f))
+                        ChromeAction(Tabler.X, "关闭", size = 44.dp, click = b::dismissPanel)
+                    }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(if (tools) 14.dp else 8.dp))
             }
             when (panel) {
                 Panel.Extensions -> ExtensionPanel(b)
@@ -219,7 +243,7 @@ private fun Panels(b: Browser, wide: Boolean, panel: Panel, modifier: Modifier, 
                 Panel.Account -> AccountPanel(b)
                 Panel.Search -> Search(b, shortSearch, phoneSearch, sideSearch, glass, modifier = card)
                 Panel.Tabs -> if (wide) Sidebar(b, rail = false, drawer = true) else PhoneTabs(b)
-                Panel.History, Panel.Bookmarks -> LibraryPanel(b, panel == Panel.History)
+                Panel.History, Panel.Bookmarks, Panel.Reading -> LibraryPanel(b, panel)
                 Panel.Settings, Panel.Customize -> BrowserSettings(b, wide, panel == Panel.Customize)
                 Panel.Essentials -> EssentialsPanel(b)
                 else -> Tools(b, wide)
@@ -229,13 +253,15 @@ private fun Panels(b: Browser, wide: Boolean, panel: Panel, modifier: Modifier, 
 }
 
 @Composable
-fun LinkRow(link: Link, open: () -> Unit, trailing: @Composable () -> Unit = {}) {
+fun LinkRow(link: Link, open: () -> Unit, source: String? = null, trailing: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().clip(RevoTheme.current.smoothCardShape).revoHover().clickable(onClick = open)
         .padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         SiteMark(link.url, 24.dp)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(link.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = RevoTheme.colors.text)
-            Text(link.url.toUri().host.orEmpty(), fontSize = 13.sp, color = RevoTheme.colors.subText, maxLines = 1)
+            val host = link.url.toUri().host.orEmpty().removePrefix("www.")
+            Text(if (source == null) host else "$source · $host", fontSize = 12.sp,
+                color = RevoTheme.colors.subText, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         trailing()
     }
@@ -357,14 +383,12 @@ private fun ColumnScope.Search(b: Browser, compact: Boolean, bottom: Boolean, si
     val matching = if (!options.tabs) emptyList() else b.tabs.asSequence()
         .filter { it.privateMode == privateMode && it != b.tab && it.url.isNotBlank() &&
             !it.url.isAccountFlow() && it.link.matches(q) }.take(3).toList()
-    val history = if (privateMode || !options.history) emptyList() else b.library.history.links
-    val bookmarks = if (options.bookmarks) b.library.bookmarks.links else emptyList()
-    val openUrls = (matching.map { it.url } + b.tab.url).map { it.trimEnd('/') }.toSet()
-    val suggestions = (bookmarks.asSequence() + history.asSequence())
-        .filter { it.url.trimEnd('/') !in openUrls && !it.url.isAccountFlow() && it.matches(q) }
-        .distinctBy { it.url.trimEnd('/') }.take(12).toList()
-    val hasResults = q.isNotEmpty() || b.tab.url.isNotBlank() || matching.isNotEmpty() || suggestions.isNotEmpty()
-    val results = if (bottom && hasResults) Modifier.padding(bottom = 10.dp).then(modifier)
+    val openUrls = (matching.map { it.url } + b.tab.url).map { it.pageKey() }.toSet()
+    val suggestions = localSuggestions(q, openUrls, privateMode,
+        if (options.bookmarks) b.library.bookmarks.links else emptyList(),
+        if (options.reading && !privateMode) b.readingList.items else emptyList(),
+        if (options.history && !privateMode) b.library.history.links else emptyList())
+    val results = if (bottom) Modifier.padding(bottom = 10.dp).then(modifier)
         .padding(if (compact) 6.dp else 12.dp) else Modifier
     LazyColumn(Modifier.weight(1f, fill = false).then(results), reverseLayout = bottom) {
         if (q.isBlank() && b.tab.url.isNotBlank()) {
@@ -377,6 +401,15 @@ private fun ColumnScope.Search(b: Browser, compact: Boolean, bottom: Boolean, si
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
+        if (q.isEmpty()) item {
+            Row(Modifier.fillMaxWidth().clip(RevoTheme.current.smoothCardShape).revoHover()
+                .clickable { b.pasteAddress { query = it; focus.requestFocus() } }
+                .heightIn(min = 46.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Tabler.Copy, null, Modifier.size(20.dp), tint = RevoTheme.colors.accent)
+                Text("粘贴网址并访问", color = RevoTheme.colors.accent, fontSize = 14.sp)
+            }
+        }
         if (q.isNotEmpty() && (!compact || matching.isEmpty() && suggestions.isEmpty())) item {
             RevoListItem(q, Modifier.revoHover().clickable { b.navigate(q) },
                 leadingContent = { Icon(Tabler.Search, null, tint = RevoTheme.colors.accent) })
@@ -384,142 +417,117 @@ private fun ColumnScope.Search(b: Browser, compact: Boolean, bottom: Boolean, si
         items(matching) { page ->
             LinkRow(page.link, { b.select(page) }) { RevoBadge("切换标签", dense = true) }
         }
-        items(suggestions) { link -> LinkRow(link, { b.navigate(link.url) }) }
+        items(suggestions, key = { it.link.url }) { (link, source) ->
+            LinkRow(link, {
+                if (source == SuggestionSource.Reading) b.readingList.find(link.url)?.let { b.readingList.mark(it, true) }
+                b.navigate(link.url)
+            }, source.label) {
+                ChromeAction(Tabler.ArrowUpRight, "填入地址栏", size = 42.dp, tint = RevoTheme.colors.subText) {
+                    query = link.url
+                    focus.requestFocus()
+                }
+            }
+        }
     }
     if (bottom) Field()
 }
 
-private fun Link.matches(q: String) = title.contains(q, true) || url.contains(q, true)
+@Composable
+private fun LibraryPanel(b: Browser, panel: Panel) {
+    val sections = if (b.tab.privateMode) listOf(Panel.Bookmarks, Panel.History)
+        else listOf(Panel.Bookmarks, Panel.History, Panel.Reading)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val tight = maxWidth.value < 334 * androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val labels = listOf("书签", if (tight) "历史" else "历史记录", "稍后读")
+        RevoSegmentedBar(labels.take(sections.size), sections.indexOf(panel).coerceAtLeast(0),
+            { b.panel = sections[it] }, Modifier.fillMaxWidth())
+    }
+    key(b.tab.privateMode) {
+        SwapContent(panel, Modifier.fillMaxWidth(), Alignment.TopStart) { section ->
+            Column {
+                when {
+                    section == Panel.Reading && !b.tab.privateMode -> ReadingPanel(b)
+                    section == Panel.History -> HistoryPage(b)
+                    else -> BookmarkPage(b)
+                }
+            }
+        }
+    }
+}
 
 @Composable
-private fun LibraryPanel(b: Browser, history: Boolean) {
-    val shelf = if (history) b.library.history else b.library.bookmarks
+private fun HistoryPage(b: Browser) {
+    val shelf = b.library.history
     var query by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<Link?>(null) }
-    var folder by remember { mutableStateOf<String?>(null) }
-    var adding by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf("") }
-    RevoSegmentedBar(listOf("书签", "历史记录"), if (history) 1 else 0, {
-        b.panel = if (it == 1) Panel.History else Panel.Bookmarks
-    })
-    Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        RevoSearchBar(query, { query = it }, "按标题或网址筛选", "清空", Modifier.weight(1f))
-        if (history) Action(Tabler.TrashX, "清空记录", shelf.links.isNotEmpty()) { confirm = true }
-        else Action(Tabler.FolderPlus, "新建书签文件夹") { adding = !adding }
+    var removing by remember { mutableStateOf<Link?>(null) }
+    val c = RevoTheme.colors
+    Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        RevoSearchBar(query, { query = it }, "搜索浏览历史", "清空", Modifier.weight(1f))
+        ChromeAction(Tabler.TrashX, "清空记录", shelf.links.isNotEmpty(), size = 44.dp) { confirm = true }
     }
-    if (!history) {
-        if (adding) Row(verticalAlignment = Alignment.CenterVertically) {
-            RevoTextInput(name, { name = it }, "在移动书签中新建文件夹", Modifier.weight(1f))
-            Action(Tabler.Check, "创建", name.isNotBlank()) {
-                b.library.folder(name)
-                name = ""
-                adding = false
-            }
+    val matches = shelf.links.filter { it.matches(query.trim()) }
+    val motion = RevoTheme.motion
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+        if (matches.isEmpty()) item {
+            RevoEmptyState(if (query.isNotBlank()) "没有匹配的网页" else "访问过的网页会显示在这里",
+                Modifier.fillMaxWidth().padding(vertical = 24.dp), icon = { Icon(Tabler.History, null) })
         }
-        FolderChips(b.library, folder, true) { folder = it }
-    }
-    val matches = shelf.links.filter { it.matches(query) && (history || folder == null || b.library.parents[it.guid] == folder) }
-    if (matches.isEmpty()) RevoEmptyState(when {
-        query.isNotEmpty() -> "没有匹配的网页"
-        history -> "访问过的网页会显示在这里"
-        else -> "点击地址栏的书签图标收藏网页"
-    }, Modifier.fillMaxWidth().padding(vertical = 24.dp), icon = {
-        Icon(if (history) Tabler.History else Tabler.Bookmark, null)
-    })
-    LazyColumn {
-        items(matches) { link ->
-            LinkRow(link, { b.navigate(link.url) }) {
-                if (!history) Action(Tabler.Pencil, "编辑书签") { editing = link }
-                Action(Tabler.Trash, "移除") { shelf.update(link, true) }
+        items(matches, key = { it.url }) { link ->
+            Box(Modifier.libraryMotion(this, motion).background(c.panel, RevoTheme.current.smoothCardShape)) {
+                LinkRow(link, { b.navigate(link.url) }) {
+                    LibraryMenu(b, link, "移除历史记录") { removing = link }
+                }
             }
         }
     }
-    editing?.let { link ->
-        EditBookmark(link, b.library) { editing = null }
+    removing?.let { link ->
+        RevoConfirmDialog("移除此网址的访问记录？", link.title.take(100), "移除", "取消",
+            { shelf.update(link, true); removing = null }, { removing = null }, isDestructive = true)
     }
     if (confirm) RevoConfirmDialog("清空历史记录？", "将删除此设备上的全部浏览记录。", "清空", "取消",
         { b.closed.clear(); shelf.update(); confirm = false }, { confirm = false }, isDestructive = true)
 }
 
 @Composable
-private fun Tools(b: Browser, wide: Boolean) {
-    val c = RevoTheme.colors
-    val scroll = rememberScrollState()
+internal fun LibraryMenu(b: Browser, link: Link, removeLabel: String, edit: (() -> Unit)? = null, remove: () -> Unit) {
+    var menu by remember(link) { mutableStateOf(false) }
     Box {
-        Column(Modifier.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val page = b.tab
-            val web = page.url.isNotEmpty()
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (web) {
-                    val saved = b.library.bookmarks.links.any { it.url == page.url }
-                    RevoMenuItem(if (saved) "已收藏" else "收藏", {
-                        b.library.bookmarks.update(page.link, saved)
-                        b.panel = Panel.None
-                    }, Modifier.weight(1f), iconColor = c.accent) {
-                        Icon(if (saved) Tabler.BookmarkFilled else Tabler.Bookmark, null)
-                    }
-                    RevoMenuItem("查找", { b.panel = Panel.Find }, Modifier.weight(1f), iconColor = c.accent) {
-                        Icon(Tabler.Search, null)
-                    }
-                } else {
-                    RevoMenuItem("书签", { b.panel = Panel.Bookmarks }, Modifier.weight(1f), iconColor = c.accent) {
-                        Icon(Tabler.Bookmark, null)
-                    }
-                    RevoMenuItem("历史", { b.panel = Panel.History }, Modifier.weight(1f), iconColor = c.accent) {
-                        Icon(Tabler.History, null)
-                    }
+        ChromeAction(Tabler.Dots, "更多操作", size = 44.dp) { menu = true }
+        RevoDropdownMenu(menu, { menu = false }) {
+            if (edit != null) RevoDropdownMenuItem("编辑或移动", { menu = false; edit() },
+                leadingIcon = { Icon(Tabler.Pencil, null) })
+            if (link.url.canSavePage()) {
+                RevoDropdownMenuItem("在新标签页打开", {
+                    menu = false
+                    b.newTab(privateMode = b.tab.privateMode)
+                    b.navigate(link.url)
+                }, leadingIcon = { Icon(Tabler.Plus, null) })
+                if (!b.tab.privateMode) RevoDropdownMenuItem("在隐私标签中打开", {
+                    menu = false
+                    b.newTab(privateMode = true)
+                    b.navigate(link.url)
+                }, leadingIcon = { Icon(Tabler.EyeOff, null) })
+                if (edit != null && !b.tab.privateMode && b.workspace.essentials.size < 8 &&
+                    b.workspace.essentials.none { it.url.pageKey() == link.url.pageKey() }) {
+                    RevoDropdownMenuItem("添加到常用网站", {
+                        menu = false
+                        b.workspace.updateEssentials(b.workspace.essentials + link)
+                        b.message("已添加到常用网站")
+                    }, leadingIcon = { Icon(Tabler.LayoutGrid, null) })
                 }
-                RevoMenuItem("扩展", { b.panel = Panel.Extensions }, Modifier.weight(1f), iconColor = c.accent) {
-                    Icon(Tabler.Puzzle, null)
+                if (!b.tab.privateMode && b.readingList.find(link.url) == null) {
+                    RevoDropdownMenuItem("加入稍后读", { menu = false; b.saveForLater(link) },
+                        leadingIcon = { Icon(Tabler.Book, null) })
                 }
-                RevoMenuItem("设置", { b.panel = Panel.Settings }, Modifier.weight(1f), iconColor = c.accent) {
-                    Icon(Tabler.Settings, null)
-                }
+                RevoDropdownMenuItem("在后台打开", { menu = false; b.openInBackground(link) },
+                    leadingIcon = { Icon(Tabler.Stack2, null) })
             }
-            if (web) RevoSettingGroup {
-                if (page.readerAvailable || page.reading) item {
-                    Tool(Tabler.Article, if (page.reading) "退出阅读模式" else "阅读模式") {
-                        b.panel = Panel.None
-                        b.reader.toggle()
-                    }
-                }
-                item { Tool(Tabler.Shield, "网站信息与权限") { b.panel = Panel.Site } }
-                item { RevoSettingSwitch("桌面版网站", page.desktop, { b.desktop(); b.panel = Panel.None },
-                    icon = { Icon(Tabler.DeviceDesktop, null, tint = c.accent) }) }
-                item { Tool(Tabler.Copy, "复制网址") { b.copyLink(page.url); b.panel = Panel.None } }
-                if (!page.error && !page.loading) item {
-                    Tool(Tabler.FileTypePdf, "另存为 PDF") { b.panel = Panel.None; b.exportPdf() }
-                }
-            }
-            RevoSettingGroup {
-                item { Tool(Tabler.Download, if (b.downloads.activeCount == 0) "下载" else "下载 · ${b.downloads.activeCount} 项进行中") { b.panel = Panel.Downloads } }
-                item { Tool(Tabler.Plus, "新建标签页") { b.newTab(privateMode = page.privateMode) } }
-                if (web) item { Tool(if (page.pinned) Tabler.PinFilled else Tabler.Pin, if (page.pinned) "取消固定" else "固定标签页") {
-                    b.pin(page)
-                    b.panel = Panel.None
-                } }
-                item { Tool(Tabler.Stack2, "标签管理") { b.panel = Panel.TabManager } }
-                if (wide && b.tab.url.isNotEmpty()) item {
-                    Tool(Tabler.LayoutColumns, if (b.split == null) "并排浏览" else "退出分屏") {
-                        if (b.split == null) b.panel = Panel.Split else { b.single(); b.panel = Panel.None }
-                    }
-                }
-                if (wide) item {
-                    Tool(Tabler.Maximize, if (b.compact) "退出专注模式" else "专注模式") {
-                        b.compact = !b.compact
-                        b.panel = Panel.None
-                    }
-                }
-                item { Tool(Tabler.EyeOff, "新建隐私标签页") { b.newTab(privateMode = true) } }
-                if (!b.tab.privateMode && b.closed.isNotEmpty()) item { Tool(Tabler.Restore, "重新打开关闭的标签页") { b.undoClose() } }
-            }
-            RevoSettingGroup {
-                item { Tool(Tabler.LayoutGrid, "管理常用网站") { b.panel = Panel.Essentials } }
-                item { Tool(Tabler.Refresh, "Firefox 同步") { b.panel = Panel.Account } }
-            }
+            RevoDropdownMenuItem("复制链接", { menu = false; b.copyLink(link.url) },
+                leadingIcon = { Icon(Tabler.Copy, null) })
+            RevoDropdownMenuItem(removeLabel, { menu = false; remove() },
+                leadingIcon = { Icon(Tabler.Trash, null) }, isDestructive = true)
         }
-        RevoTopRightScrollIndicator(scroll, endPadding = 0.dp)
     }
 }
 

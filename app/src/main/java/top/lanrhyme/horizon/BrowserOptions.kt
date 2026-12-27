@@ -9,6 +9,7 @@ import kotlin.reflect.KProperty
 
 class BrowserOptions(private val prefs: SharedPreferences, private val runtime: GeckoRuntime) {
     var desktop by flag("desktopDefault", false)
+    var reading by flag("readingSuggestions", true)
     var history by flag("historySuggestions", true)
     var bookmarks by flag("bookmarkSuggestions", true)
     var tabs by flag("tabSuggestions", true)

@@ -82,3 +82,18 @@ internal fun Tab.mayCloseAlongside(current: Tab, split: Pair<Tab, Tab>?) =
 internal fun Tab.maySleep(current: Tab, split: Pair<Tab, Tab>?) =
     isOther(current, split) && !privateMode && !reading && !fullscreen && !memory.busy &&
         !error && progress == 100 && url.webUrl().isNotBlank() && !url.isAccountFlow()
+
+// A pinned or visible tab wins. Otherwise keep the most recently used copy.
+// Desktop and mobile layouts may contain different workflows at the same URL.
+internal fun duplicateTabs(pages: List<Tab>, current: Tab, split: Pair<Tab, Tab>?): List<Tab> {
+    val groups = pages.filter {
+        it.space == current.space && it.privateMode == current.privateMode &&
+            it.url.webUrl().isNotEmpty() && !it.url.isAccountFlow() && !it.error &&
+            !it.loading && !it.reading && !it.sleeping && !it.fullscreen && !it.memory.busy
+    }.groupBy { it.url.pageKey() to it.desktop }
+    return groups.values.flatMap { copies ->
+        val removable = copies.filter { it.mayCloseAlongside(current, split) }
+        if (removable.size < copies.size) removable
+        else removable - copies.maxBy { it.lastUsed }
+    }
+}

@@ -2,6 +2,7 @@ package top.lanrhyme.horizon
 
 import androidx.core.content.edit
 import android.content.Context
+import android.net.Uri
 import org.json.JSONArray
 import androidx.compose.runtime.*
 import kotlinx.coroutines.*
@@ -30,6 +31,95 @@ class Library(private val app: HorizonApp, private val scope: CoroutineScope) {
     var parents by mutableStateOf<Map<String, String>>(emptyMap())
         private set
 
+    // Preserve folder components, including literal slashes inside folder names.
+    private data class FolderPath(val mobile: Boolean, val names: List<String>)
+    private var paths = emptyMap<String, FolderPath>()
+    internal var pendingBookmarks by mutableStateOf<List<FileBookmark>?>(null)
+        private set
+    var transferring by mutableStateOf(false)
+        private set
+
+    private fun transfer(task: suspend () -> Unit) {
+        if (transferring) return
+        transferring = true
+        scope.launch {
+            try {
+                task()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                app.message("书签操作失败，请检查文件和存储权限")
+            } finally {
+                transferring = false
+            }
+        }
+    }
+
+    fun prepareImport(uri: Uri) = transfer {
+        val parsed = try {
+            withContext(Dispatchers.IO) {
+                requireNotNull(app.contentResolver.openInputStream(uri)).use(BookmarkFile::read)
+            }
+        } catch (e: BookmarkFile.Limit) {
+            app.message(e.reason)
+            return@transfer
+        }
+        val existing = bookmarks.links.mapTo(hashSetOf()) { it.url.pageKey() }
+        val fresh = parsed.filterNot { it.link.url.pageKey() in existing }
+        when {
+            parsed.isEmpty() -> app.message("文件中没有可导入的网页书签")
+            fresh.isEmpty() -> app.message("这些书签已在资料库中")
+            else -> pendingBookmarks = fresh
+        }
+    }
+
+    fun cancelImport() { pendingBookmarks = null }
+
+    fun importBookmarks() {
+        val entries = pendingBookmarks ?: return
+        pendingBookmarks = null
+        transfer {
+            var count = 0
+            writes.withLock {
+                bookmarks.read()
+                val seen = bookmarks.links.mapTo(hashSetOf()) { it.url.pageKey() }
+                val mobile = BookmarkRoot.Mobile.id
+                val folders = mutableMapOf<List<String>, String>(emptyList<String>() to mobile)
+                paths.forEach { (id, path) ->
+                    if (path.mobile) folders[path.names] = id
+                }
+                try {
+                    for ((link, path) in entries) {
+                        if (!seen.add(link.url.pageKey())) continue
+                        var parent = mobile
+                        path.forEachIndexed { index, name ->
+                            val key = path.take(index + 1)
+                            parent = folders[key] ?: saved.addFolder(parent, name).getOrThrow().also { folders[key] = it }
+                        }
+                        saved.addItem(parent, link.url, link.title, null).getOrThrow()
+                        count++
+                    }
+                } finally {
+                    // A provider or storage failure can happen after a partial import.
+                    bookmarks.read()
+                }
+            }
+            app.message("已导入 $count 条书签")
+        }
+    }
+
+    fun exportBookmarks(uri: Uri) = transfer {
+        val entries = bookmarks.links.filter { it.url.canSavePage() }.map { link ->
+            FileBookmark(link, paths[parents[link.guid]]?.names.orEmpty())
+        }
+        withContext(Dispatchers.IO) {
+            requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).bufferedWriter().use {
+                BookmarkFile.write(it, entries)
+            }
+        }
+        app.message("已导出 ${entries.size} 条书签")
+    }
+
     fun folder(title: String) = enqueue {
         saved.addFolder(BookmarkRoot.Mobile.id, title.trim()).getOrThrow()
         bookmarks.read()
@@ -45,7 +135,8 @@ class Library(private val app: HorizonApp, private val scope: CoroutineScope) {
         val root = saved.getTree(BookmarkRoot.Root.id, recursive = true).getOrThrow() ?: return emptyList()
         val groups = linkedMapOf<String, String>()
         val items = mutableListOf<BookmarkNode>()
-        fun visit(node: BookmarkNode, path: String) {
+        val components = mutableMapOf<String, FolderPath>()
+        fun visit(node: BookmarkNode, path: List<String>, mobile: Boolean) {
             when (node.type) {
                 BookmarkNodeType.FOLDER -> {
                     val name = when (node.guid) {
@@ -55,15 +146,17 @@ class Library(private val app: HorizonApp, private val scope: CoroutineScope) {
                         BookmarkRoot.Unfiled.id -> "其他书签"
                         else -> node.title.orEmpty()
                     }
-                    val label = if (path.isEmpty()) name else "$path / $name"
-                    groups[node.guid] = label
-                    node.children.orEmpty().forEach { visit(it, label) }
+                    val parts = path + name
+                    components[node.guid] = FolderPath(mobile, if (mobile) parts.drop(1) else parts)
+                    groups[node.guid] = parts.joinToString(" / ")
+                    node.children.orEmpty().forEach { visit(it, parts, mobile) }
                 }
                 BookmarkNodeType.ITEM -> if (!node.url?.webUrl().isNullOrBlank()) items.add(node)
                 else -> Unit
             }
         }
-        root.children.orEmpty().forEach { visit(it, "") }
+        root.children.orEmpty().forEach { visit(it, emptyList(), it.guid == BookmarkRoot.Mobile.id) }
+        paths = components
         folders = groups
         parents = items.associate { it.guid to it.parentGuid.orEmpty() }
         return items.sortedByDescending { it.dateAdded }.map {

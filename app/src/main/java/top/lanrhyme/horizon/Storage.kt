@@ -10,7 +10,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-data class Link(val title: String, val url: String, val guid: String? = null)
+data class Link(val title: String, val url: String, val guid: String? = null) {
+    fun matches(q: String) = title.contains(q, true) || url.contains(q, true)
+
+    // Remember a stable ID for suppressed suggestions without keeping a deleted URL in preferences.
+    internal fun siteId() = UUID.nameUUIDFromBytes(url.pageKey().toByteArray()).toString()
+}
 data class Space(val name: String, val id: String = UUID.randomUUID().toString())
 
 internal fun SharedPreferences.rows(key: String): List<JSONObject> {
@@ -61,12 +66,31 @@ class Workspace(context: Context, private val sync: FirefoxSync, private val sco
     } else defaultSites.take(4))
         private set
 
-    fun updateEssentials(links: List<Link>) {
+    var hiddenSites by mutableStateOf(prefs.getStringSet("hidden_sites", emptySet()).orEmpty().toSet())
+        private set
+
+    fun restoreSites() {
+        hiddenSites = emptySet()
+        prefs.edit { remove("hidden_sites") }
+    }
+
+    // Exclude removed tiles from automatic suggestions, including the built-in sites.
+    fun removeSite(link: Link) {
+        val key = link.url.pageKey()
+        updateEssentials(essentials.filterNot { it.url.pageKey() == key }, removed = link)
+    }
+
+    fun updateEssentials(links: List<Link>, removed: Link? = null) {
         essentials = links.filter { it.url.webUrl().isNotBlank() && !it.url.isAccountFlow() }
-            .distinctBy { it.url.trimEnd('/') }.take(8)
+            .distinctBy { it.url.pageKey() }.take(8)
+        val blocked = if (removed == null) hiddenSites else hiddenSites + removed.siteId()
+        hiddenSites = blocked - essentials.map { it.siteId() }.toSet()
         val rows = JSONArray()
         essentials.forEach { rows.put(JSONObject().put("title", it.title).put("url", it.url)) }
-        prefs.edit { putString("essentials", rows.toString()) }
+        prefs.edit {
+            putString("essentials", rows.toString())
+            putStringSet("hidden_sites", hiddenSites)
+        }
     }
 
     val spaces = mutableStateListOf<Space>().apply {

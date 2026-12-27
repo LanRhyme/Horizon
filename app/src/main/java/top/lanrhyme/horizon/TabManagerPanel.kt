@@ -1,6 +1,11 @@
 package top.lanrhyme.horizon
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -47,22 +52,29 @@ fun MemorySettings(b: Browser) {
 fun TabManagerPanel(b: Browser) {
     val page = b.tab
     val others = b.closeOthersCount
+    val duplicates = duplicateTabs(b.tabs, page, b.split)
+    var pending by remember(page) { mutableStateOf<List<Pair<Tab, String>>>(emptyList()) }
     val privateCount = b.workspace.tabs.count { it.privateMode }
     var clearPrivate by remember { mutableStateOf(false) }
     var confirm by remember(page) { mutableStateOf(false) }
     val c = RevoTheme.colors
     RevoSettingsScrollContainer(backgroundColor = c.bg, horizontalAlignment = Alignment.Start,
         contentPadding = PaddingValues(bottom = 14.dp)) {
-        Row(Modifier.fillMaxWidth().background(c.accent.copy(alpha = .10f), RevoTheme.current.smoothCardShape)
-            .padding(vertical = 14.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            TabCounter("全部标签", b.workspace.tabs.size)
-            TabCounter("运行中", b.awakeCount)
-            TabCounter("已休眠", b.workspace.tabs.count { it.sleeping })
-        }
+        TabOverview(b)
         RevoSettingGroup("当前空间 · ${page.space.name}") {
             if (page.url.webUrl().isNotBlank() && !page.url.isAccountFlow()) item {
                 RevoSettingNavigation("复制当前标签页", b::duplicateTab,
                     icon = { Icon(Tabler.Copy, null) })
+            }
+            item {
+                RevoSettingNavigation("整理重复标签", { pending = duplicates.map { it to it.url } },
+                    enabled = duplicates.isNotEmpty() && !b.checkingDuplicates && !b.downloads.busy,
+                    summary = when {
+                        b.checkingDuplicates -> "正在检查表单状态…"
+                        b.downloads.busy -> "文件保存完成后可用"
+                        duplicates.isEmpty() -> "没有可合并的重复标签"
+                        else -> "保留正在浏览、固定或最近使用的标签"
+                    }, badge = duplicates.size.toString(), icon = { Icon(Tabler.BoxMultiple, null) })
             }
             item {
                 RevoSettingNavigation("关闭其他标签页", { confirm = true }, enabled = others > 0,
@@ -79,6 +91,13 @@ fun TabManagerPanel(b: Browser) {
         MemorySettings(b)
         if (!page.privateMode) RecentlyClosed(b)
     }
+    if (pending.isNotEmpty()) {
+        val privacy = if (page.privateMode) "关闭的隐私标签无法恢复。" else "最近关闭最多保留 10 个网址。"
+        RevoConfirmDialog("整理 ${pending.size} 个重复标签？",
+            "只整理当前空间内相同模式和网址的标签，跳过分屏、固定、休眠、媒体和有表单输入的网页。$privacy",
+            "整理", "取消", { b.closeDuplicates(pending); pending = emptyList() },
+            { pending = emptyList() }, confirmEnabled = !b.downloads.busy)
+    }
     if (clearPrivate) RevoConfirmDialog("关闭全部隐私标签？",
         "这会关闭所有空间中的 $privateCount 个隐私标签，包括已固定的隐私标签，关闭后无法恢复。",
         "全部关闭", "取消", { clearPrivate = false; b.closePrivateTabs() },
@@ -90,6 +109,34 @@ fun TabManagerPanel(b: Browser) {
             "将保留当前页、分屏中的网页和固定标签。$detail",
             "关闭标签", "取消", { confirm = false; b.closeOthers() }, { confirm = false },
             isDestructive = true, confirmEnabled = others > 0)
+    }
+}
+
+@Composable
+private fun TabOverview(b: Browser) {
+    val c = RevoTheme.colors
+    val total = b.workspace.tabs.size
+    val awake = b.awakeCount
+    val asleep = b.workspace.tabs.count { it.sleeping }
+    val fraction by animateFloatAsState(awake.toFloat() / total.coerceAtLeast(1),
+        RevoTheme.motion.timing(320), label = "runningTabs")
+    val shape = RevoTheme.current.smoothCardShape
+    Column(Modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(
+        listOf(lerp(c.panel, c.accent, .14f), lerp(c.panel, b.look.scene.seed, .045f))))
+        .glassBorder(shape).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Tabler.Stack2, null, Modifier.size(18.dp), tint = c.accent)
+            Text("所有空间", Modifier.weight(1f), color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text("运行中  ${(awake * 100 / total.coerceAtLeast(1))}%", color = c.subText, fontSize = 12.sp)
+        }
+        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(c.accent.copy(.13f))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(c.accent, CircleShape))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
+            TabCounter("全部标签", total)
+            TabCounter("运行中", awake)
+            TabCounter("已休眠", asleep)
+        }
     }
 }
 

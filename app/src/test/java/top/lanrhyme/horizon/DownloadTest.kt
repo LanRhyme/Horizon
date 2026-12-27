@@ -8,6 +8,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DownloadTest {
+    @Test fun fileFiltersMatchFinalNamesCategoryAndStatus() {
+        val guide = Download("one", "application/octet-stream", state = DownloadState.Saved)
+        guide.displayName = "Safari 指南.PDF"
+        assertTrue(FileFilter.Pdf.matches(guide, "  safari  "))
+        assertFalse(FileFilter.Unfinished.matches(guide, ""))
+        assertFalse(FileFilter.Images.matches(guide, ""))
+        val photo = Download("湖泊", "image/jpeg", state = DownloadState.Interrupted)
+        assertTrue(FileFilter.Images.matches(photo, "湖"))
+        assertTrue(FileFilter.Unfinished.matches(photo, ""))
+        assertFalse(FileFilter.All.matches(photo, "指南"))
+    }
+
+    @Test fun filtersNeverDiscloseAPrivateFileNameOrMimeType() {
+        val file = Download("report.pdf", "application/pdf", privateMode = true)
+        assertTrue(FileFilter.All.matches(file, ""))
+        assertFalse(FileFilter.All.matches(file, "report"))
+        assertFalse(FileFilter.Pdf.matches(file, ""))
+    }
+
     @Test fun namesStayInsideDocumentAndKeepExtensions() {
         assertEquals("report.pdf", downloadName("..\\..\\report\u202e.pdf"))
         assertEquals("Horizon", downloadName("/..."))

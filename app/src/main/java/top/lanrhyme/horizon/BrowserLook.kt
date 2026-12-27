@@ -8,6 +8,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.core.content.edit
 
+internal val violetTint: Color
+    @Composable get() = if (RevoTheme.current.dark) Color(0xffbca7ff) else Color(0xff6847bb)
+
+internal val greenTint: Color
+    @Composable get() = if (RevoTheme.current.dark) Color(0xff7bd7c4) else Color(0xff157766)
+
 enum class Scene(val label: String, val seed: Color) {
     Tide("潮汐", Color(0xff3877e8)),
     Dusk("暮蓝", Color(0xff7896dd)),
@@ -37,6 +43,18 @@ class BrowserLook(private val prefs: SharedPreferences) {
     var essentials by flag("showEssentials", true)
     var clock by flag("clock", false)
     var showRecent by flag("showRecent", true)
+    var showQuickTools by flag("showQuickTools", true)
+    var fillShortcuts by flag("fillShortcuts", true)
+    var phoneShortcut by number("phoneShortcut", 0, 0..3)
+    var bookmarkGrid by flag("bookmarkGrid", false)
+    var bookmarkOrder by number("bookmarkOrder", 0, BookmarkSort.entries.indices)
+    var compactFolders by flag("compactFolders", false)
+    var compactBookmarks by flag("compactBookmarks", false)
+    var iconSize by number("siteIconSize", 1, 0..2)
+    var iconShape by number("siteIconShape", 0, 0..2)
+    var siteColumns by number("siteColumns", 0, 0..3)
+    var siteLabels by flag("siteLabels", true)
+    var wordmark by flag("wordmark", true)
     var showReport by flag("showReport", true)
     var shortcuts by flag("showSites", true)
     var glass by flag("glass", true)

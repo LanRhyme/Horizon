@@ -3,26 +3,93 @@ package top.lanrhyme.horizon
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.*
 import top.reverienook.revo.ui.*
 
-private enum class Category(val label: String, val symbol: ImageVector) {
-    Home("外观与首页", Tabler.Palette),
-    Style("色彩与动效", Tabler.Sparkles),
-    Search("搜索与建议", Tabler.Search),
-    Web("网页与性能", Tabler.World),
-    Tabs("侧栏与标签页", Tabler.LayoutSidebar),
-    Favorites("常用网站", Tabler.LayoutGrid),
-    Safety("隐私与安全", Tabler.Shield),
-    Passwords("登录信息和密码", Tabler.Lock),
-    Keys("键盘快捷键", Tabler.Keyboard)
+private enum class SettingGroup(val label: String) {
+    Appearance("个性化"), Browsing("浏览"), Data("隐私与数据")
+}
+
+private enum class Category(val group: SettingGroup, val label: String, val symbol: ImageVector, val keywords: String) {
+    Home(SettingGroup.Appearance, "外观与首页", Tabler.Palette, "主题 深色 浅色 起始页 壁纸 磨砂玻璃 时钟 日期 图标大小 形状 列数 继续浏览 隐私报告 快捷工具 书签 网格 列表 手机底栏"),
+    Style(SettingGroup.Appearance, "色彩与动效", Tabler.Sparkles, "配色 对比度 圆角 动画速度 专注模式 系统栏 地址栏位置"),
+    Favorites(SettingGroup.Appearance, "常用网站", Tabler.LayoutGrid, "图标 推荐 排序 自定义网址 快捷方式"),
+    Tabs(SettingGroup.Appearance, "侧栏与标签页", Tabler.LayoutSidebar, "侧边栏 宽度 折叠 行距 资料库 横滑 手势"),
+    Search(SettingGroup.Browsing, "搜索与建议", Tabler.Search, "默认搜索引擎 隐私标签 地址栏建议 历史记录 稍后读 书签"),
+    Web(SettingGroup.Browsing, "网页与性能", Tabler.World, "默认浏览器 桌面版网站 字体 字号 文字大小 缩放 放大 后台标签 自动休眠 内存"),
+    Keys(SettingGroup.Browsing, "键盘快捷键", Tabler.Keyboard, "Ctrl Shift"),
+    Safety(SettingGroup.Data, "隐私与安全", Tabler.Shield, "跟踪保护 全球隐私控制 截屏 HTTPS 清除浏览数据 历史记录 Cookie 下载记录 缓存 网站权限"),
+    Passwords(SettingGroup.Data, "登录信息和密码", Tabler.Lock, "自动填充 保存密码")
+}
+
+@Composable
+private fun SettingIcon(symbol: ImageVector, tint: Color) {
+    Box(Modifier.size(32.dp).background(tint.copy(alpha = .11f), RevoTheme.corners.smoothShape(10.dp)),
+        contentAlignment = Alignment.Center) {
+        Icon(symbol, null, Modifier.size(19.dp), tint = tint)
+    }
+}
+
+@Composable
+private fun SettingsDirectory(b: Browser, selected: Category?, choose: (Category) -> Unit) {
+    val c = RevoTheme.colors
+    val violet = violetTint
+    val green = greenTint
+    val focus = LocalFocusManager.current
+    var query by remember { mutableStateOf("") }
+    val term = query.trim()
+    fun matches(text: String) = text.contains(term, ignoreCase = true)
+    val account = matches("Firefox 账户 登录 同步 其他设备")
+    val addons = matches("扩展管理 插件 附加组件")
+    val sections = Category.entries.filter { matches(it.label) || matches(it.keywords) || matches(it.group.label) }
+    RevoSettingsScrollContainer(backgroundColor = c.bg, horizontalAlignment = Alignment.Start) {
+        RevoSearchBar(query, { query = it }, "搜索设置", "清空", Modifier.fillMaxWidth().padding(bottom = 12.dp))
+        if (account || addons) RevoSettingGroup {
+            if (account) item {
+                RevoSettingNavigation("Firefox 账户", { b.panel = Panel.Account },
+                    summary = b.sync.email.ifBlank { "登录并管理同步内容" },
+                    icon = { SettingIcon(Tabler.UserCircle, c.accent) })
+            }
+            if (addons) item {
+                RevoSettingNavigation("扩展管理", { b.panel = Panel.Extensions },
+                    badge = b.addons.installed.size.toString(), icon = { SettingIcon(Tabler.Puzzle, violet) })
+            }
+        }
+        sections.groupBy { it.group }.forEach { (group, categories) ->
+            val tint = when (group) {
+                SettingGroup.Appearance -> violet
+                SettingGroup.Data -> green
+                SettingGroup.Browsing -> c.accent
+            }
+            RevoSettingGroup(group.label) {
+                categories.forEach { section ->
+                    item(section) {
+                        val detail = if (term.isEmpty() || matches(section.label) || matches(group.label)) null else
+                            section.keywords.split(' ').filter(::matches).joinToString(" · ")
+                        RevoSettingNavigation(section.label, { focus.clearFocus(); choose(section) },
+                            summary = detail.orEmpty(), selected = section == selected,
+                            icon = { SettingIcon(section.symbol, if (selected == section) c.accent else tint) })
+                    }
+                }
+            }
+        }
+        if (term.isNotEmpty() && !account && !addons && sections.isEmpty()) {
+            RevoEmptyState("没有匹配的设置", Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                description = "试试「壁纸」「搜索引擎」或「缓存」", icon = { Icon(Tabler.Search, null) })
+        }
+        if (term.isBlank()) Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            HorizonMark(22.dp)
+            Text("Horizon   " + BuildConfig.VERSION_NAME, color = c.subText, fontSize = 13.sp)
+        }
+    }
 }
 
 @Composable
@@ -41,32 +108,7 @@ fun BrowserSettings(b: Browser, wide: Boolean, customize: Boolean) {
     }
     BackHandler(!wide && show) { show = false }
     RevoSettingsLayout(wide, show, directory = {
-        RevoSettingsScrollContainer(backgroundColor = c.bg, horizontalAlignment = Alignment.Start) {
-            RevoSettingGroup {
-                item {
-                    RevoSettingNavigation("Firefox 账户", { b.panel = Panel.Account },
-                        summary = b.sync.email.ifBlank { "登录并管理同步内容" },
-                        icon = { Icon(Tabler.UserCircle, null) })
-                }
-                item {
-                    RevoSettingNavigation("扩展管理", { b.panel = Panel.Extensions },
-                        badge = b.addons.installed.size.toString(), icon = { Icon(Tabler.Puzzle, null) })
-                }
-            }
-            RevoSettingGroup("浏览器") {
-                Category.entries.forEach { section ->
-                    item(section) {
-                        RevoSettingNavigation(section.label, { category = section; show = true },
-                            icon = { Icon(section.symbol, null) }, selected = wide && section == category)
-                    }
-                }
-            }
-            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                HorizonMark(22.dp)
-                Text("Horizon   " + BuildConfig.VERSION_NAME, color = c.subText, fontSize = 13.sp)
-            }
-        }
+        SettingsDirectory(b, if (wide) category else null) { category = it; show = true }
     }, detail = {
         SwapContent(category, Modifier.fillMaxSize(), Alignment.TopStart) { section ->
             Column {
@@ -102,6 +144,17 @@ private fun Appearance(b: Browser) {
         item { RevoSettingSwitch("显示起始页壁纸", look.wallpaper, { look.wallpaper = it }) }
         item { RevoSettingSwitch("磨砂玻璃", look.glass, { look.glass = it }, enabled = RevoTheme.supportsBlur) }
     }
+    RevoSettingGroup("手机与资料库") {
+        item { RevoSettingDropdown("底栏快捷按钮", listOf("书签", "历史记录", "稍后读", "下载"), look.phoneShortcut,
+            { look.phoneShortcut = it }, summary = "长按可打开书签或历史记录") }
+        item { RevoSettingSegment("书签视图", listOf("列表", "网格"), if (look.bookmarkGrid) 1 else 0,
+            { look.bookmarkGrid = it == 1 }) }
+        item { RevoSettingSwitch("紧凑文件夹", look.compactFolders, { look.compactFolders = it }) }
+        if (!look.bookmarkGrid) item {
+            RevoSettingSwitch("紧凑书签列表", look.compactBookmarks, { look.compactBookmarks = it },
+                summary = "缩小图标并隐藏网址")
+        }
+    }
     RevoSettingGroup("新标签页") {
         item {
             Row(Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -126,7 +179,16 @@ private fun Appearance(b: Browser) {
             item { RevoSettingSwitch("显示日期", look.showDate, { look.showDate = it }) }
         }
         item { RevoSettingSwitch("显示常用网站", look.shortcuts, { look.shortcuts = it }) }
-        if (look.shortcuts) item { RevoSettingNavigation("管理常用网站", { b.panel = Panel.Essentials }) }
+        if (look.shortcuts) {
+            item { RevoSettingNavigation("管理常用网站", { b.panel = Panel.Essentials }) }
+            item { RevoSettingSegment("图标大小", listOf("小", "标准", "大"), look.iconSize, { look.iconSize = it }) }
+            item { RevoSettingSegment("图标形状", listOf("圆角", "方形", "圆形"), look.iconShape, { look.iconShape = it }) }
+            item { RevoSettingDropdown("每行网站数", listOf("自动", "3 个", "4 个", "5 个"), look.siteColumns,
+                { look.siteColumns = it }, summary = "小屏幕和大字体下会自动减少列数") }
+            item { RevoSettingSwitch("显示网站名称", look.siteLabels, { look.siteLabels = it }) }
+        }
+        if (!look.clock) item { RevoSettingSwitch("显示 Horizon 标志", look.wordmark, { look.wordmark = it }) }
+        item { RevoSettingSwitch("显示快捷工具", look.showQuickTools, { look.showQuickTools = it }, summary = "稍后读、历史记录和下载") }
         item { RevoSettingSwitch("显示继续浏览", look.showRecent, { look.showRecent = it }) }
         item { RevoSettingSwitch("显示隐私报告", look.showReport, { look.showReport = it }) }
     }
@@ -158,46 +220,11 @@ private fun KeyboardShortcuts() {
         "恢复关闭的标签页" to "Shift T", "下一个标签页" to "Tab", "上一个标签页" to "Shift Tab",
         "页内查找" to "F", "专注模式" to "S", "新建隐私标签页" to "Shift N",
         "收藏当前页" to "D", "书签" to "B", "历史记录" to "H", "下载" to "J",
+        "加入稍后读" to "Shift D", "稍后读" to "Shift B", "隐私与安全" to "Shift Del",
         "刷新" to "R", "忽略缓存刷新" to "Shift R", "切换至指定标签" to "1–8", "最后一个标签" to "9")
     RevoSettingGroup {
         shortcuts.forEach { (name, keys) ->
             item { RevoSettingItem(name, trailing = { RevoKeycap(listOf("Ctrl") + keys.split(' ')) }) }
-        }
-    }
-}
-
-@Composable
-fun EssentialsPanel(b: Browser) {
-    val w = b.workspace
-    val c = RevoTheme.colors
-    val favorites = w.essentials
-    val options = buildList {
-        if (!b.tab.privateMode && b.tab.url.webUrl().isNotEmpty() && !b.tab.url.isAccountFlow()) add(b.tab.link)
-        addAll(b.library.bookmarks.links)
-        addAll(defaultSites)
-    }.distinctBy { it.url.trimEnd('/') }.filter { link -> favorites.none { it.url.trimEnd('/') == link.url.trimEnd('/') } }
-    Column {
-        RevoSettingSwitch("在侧栏显示", b.look.essentials, { b.look.essentials = it }, summary = "所有空间共用，长按图标可拖动排序")
-        if (favorites.isNotEmpty()) {
-            RevoReorderable(favorites, { it.url }, { from, to ->
-                w.updateEssentials(favorites.toMutableList().apply { add(to, removeAt(from)) })
-            }, Modifier.padding(vertical = 8.dp), columns = 4) { link, _ ->
-                Box(Modifier.fillMaxWidth().height(64.dp).background(c.panel, RevoTheme.current.smoothCardShape),
-                    Alignment.Center) {
-                    SiteMark(link.url, 26.dp)
-                    Box(Modifier.align(Alignment.TopEnd)) {
-                        ChromeAction(Tabler.CircleMinus, "移除 " + link.title, size = 26.dp,
-                            tint = c.subText) { w.updateEssentials(favorites - link) }
-                    }
-                }
-            }
-        }
-        Section(if (favorites.size == 8) "最多可添加 8 个网站" else "添加网站")
-        if (favorites.size < 8) LazyColumn {
-            items(options, key = { it.url }) { link ->
-                val add = { w.updateEssentials(favorites + link); b.look.essentials = true }
-                LinkRow(link, add) { ChromeAction(Tabler.Plus, "添加", tint = c.accent, click = add) }
-            }
         }
     }
 }

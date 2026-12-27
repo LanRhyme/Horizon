@@ -17,6 +17,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.*
 import top.reverienook.revo.ui.*
 
@@ -47,26 +50,41 @@ fun DownloadsPanel(b: Browser) {
             icon = { Icon(Tabler.Download, null) })
         return
     }
-    val finished = items.filter { it.state != DownloadState.Running }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (manager.activeCount > 0) {
-            item { Section("进行中 · ${manager.activeCount}") }
-            items(items.filter { it.state == DownloadState.Running }, key = { it.id }) { task ->
-                DownloadRow(manager, task)
+    var query by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf(FileFilter.All) }
+    val matches = items.filter { filter.matches(it, query) }
+    val (running, finished) = matches.partition { it.state == DownloadState.Running }
+    val motion = RevoTheme.motion
+    val canClear = items.any { it.state != DownloadState.Running }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        RevoSearchBar(query, { query = it }, "搜索文件名", "清空", Modifier.weight(1f))
+        ChromeAction(Tabler.TrashX, "清空下载记录", enabled = canClear, size = 46.dp) { confirm = true }
+    }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        FileFilter.entries.forEach { type ->
+            RevoTextButton({ filter = type }, primary = type == filter) { Text(type.label) }
+        }
+    }
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+        if (matches.isEmpty()) item {
+            RevoEmptyState("没有匹配的下载", Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                description = "换个文件名或切换分类试试", icon = { Icon(Tabler.Search, null) })
+        }
+        if (running.isNotEmpty()) {
+            item { Section("进行中 · ${running.size}") }
+            items(running, key = { it.id }) { task ->
+                Box(Modifier.libraryMotion(this, motion)) { DownloadRow(manager, task) }
             }
         }
         if (finished.isNotEmpty()) {
-            item {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween) {
-                    Section("最近下载 · ${finished.size}")
-                    Action(Tabler.TrashX, "清空下载记录") { confirm = true }
-                }
+            item { Section("最近下载 · ${finished.size}") }
+            items(finished, key = { it.id }) { task ->
+                Box(Modifier.libraryMotion(this, motion)) { DownloadRow(manager, task) }
             }
-            items(finished, key = { it.id }) { task -> DownloadRow(manager, task) }
         }
     }
-    if (confirm) RevoConfirmDialog("清空下载记录？", "将清空已结束的下载记录，设备里的文件会保留。",
+    if (confirm) RevoConfirmDialog("清空下载记录？", "将移除所有分类中已结束的记录，包括筛选范围外的项目。保留文件和正在下载的任务。",
         "清空", "取消", { manager.clear(); confirm = false }, { confirm = false }, isDestructive = true)
 }
 
@@ -79,32 +97,47 @@ private fun DownloadRow(manager: Downloads, task: Download) {
     val icon = when {
         busy -> Tabler.Download
         !saved -> Tabler.AlertCircle
-        task.mime == "application/pdf" -> Tabler.FileTypePdf
-        task.mime.startsWith("image/") -> Tabler.Photo
+        FileFilter.Pdf.matches(task, "") -> Tabler.FileTypePdf
+        FileFilter.Images.matches(task, "") -> Tabler.Photo
         else -> Tabler.File
+    }
+    val night = RevoTheme.current.dark
+    val tint = when (icon) {
+        Tabler.Photo -> greenTint
+        Tabler.FileTypePdf -> if (night) Color(0xffffa799) else Color(0xffbd4034)
+        Tabler.AlertCircle -> c.warning
+        else -> c.accent
     }
     val fraction = task.total?.takeIf { it > 0 }?.let { (task.bytes.toFloat() / it).coerceIn(0f, 1f) }
     val size = Formatter.formatShortFileSize(context, task.bytes)
     val detail = when {
         busy && fraction != null -> "$size / ${Formatter.formatShortFileSize(context, task.total)} · ${(fraction * 100).toInt()}%"
         busy -> "下载中 · $size"
-        saved -> "$size · " + DateUtils.formatDateTime(context, task.created, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME)
+        saved -> {
+            val date = if (DateUtils.isToday(task.created)) {
+                "今天 " + DateUtils.formatDateTime(context, task.created, DateUtils.FORMAT_SHOW_TIME)
+            } else DateUtils.formatDateTime(context, task.created, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NUMERIC_DATE)
+            "$size · $date"
+        }
         else -> "${task.state.label} · 文件可能不完整"
     }
     Row(Modifier.fillMaxWidth().clip(RevoTheme.current.smoothCardShape).background(c.panel)
         .revoHover().clickable(enabled = saved, onClickLabel = "打开文件") { manager.open(task) }
         .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = if (busy || saved) c.accent else c.subText)
+        Box(Modifier.size(38.dp).background(lerp(c.panel, tint, .12f), RevoTheme.corners.smoothShape(12.dp)),
+            contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(21.dp), tint = tint)
+        }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(if (task.privateMode) "隐私下载" else task.displayName, maxLines = 2,
-                overflow = TextOverflow.Ellipsis, color = c.text, fontSize = 15.sp)
-            Text(detail, color = c.subText, fontSize = 12.sp)
+                overflow = TextOverflow.Ellipsis, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text(detail, color = c.subText, fontSize = 12.sp, lineHeight = 17.sp)
             if (busy) RevoLinearProgressIndicator(fraction, Modifier.height(6.dp))
         }
         if (busy) Action(Tabler.X, "取消下载") { manager.cancel(task) }
         else {
-            if (saved) Action(Tabler.ExternalLink, "打开文件") { manager.open(task) }
+            if (saved) ChromeAction(Tabler.Share2, "分享文件", size = 44.dp) { manager.share(task) }
             Action(Tabler.Trash, "移除记录") { manager.remove(task) }
         }
     }

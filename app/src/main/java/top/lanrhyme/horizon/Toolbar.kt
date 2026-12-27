@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -212,11 +214,44 @@ private fun PhoneActions(b: Browser, flat: Boolean, gesture: TabGesture, bars: W
             Navigation(b)
             if (flat) AddressField(b, Modifier.weight(1f).padding(horizontal = 8.dp), glass = glass)
             if (b.tab.url.isBlank()) NewTab(b) else Share(b)
-            Control(Tabler.Book, "书签", longLabel = "历史记录", longPress = { b.panel = Panel.History }) {
-                b.panel = Panel.Bookmarks
+            when (b.look.phoneShortcut) {
+                1 -> Control(Tabler.History, "历史记录", longLabel = "书签", longPress = { b.panel = Panel.Bookmarks }) {
+                    b.panel = Panel.History
+                }
+                2 -> if (!b.tab.privateMode) Control(Tabler.Book, "稍后读", longLabel = "书签",
+                    longPress = { b.panel = Panel.Bookmarks }) { b.panel = Panel.Reading }
+                else LibraryButton(b)
+                3 -> Control(Tabler.Download, "下载", longLabel = "书签", longPress = { b.panel = Panel.Bookmarks }) {
+                    b.panel = Panel.Downloads
+                }
+                else -> LibraryButton(b)
             }
-            Control(Tabler.BoxMultiple, "标签侧栏，${b.tabs.size} 个标签", longLabel = "标签管理",
-                longPress = { b.panel = Panel.TabManager }) { b.panel = Panel.Tabs }
+            PhoneTabCounter(b)
+        }
+    }
+}
+
+@Composable
+private fun LibraryButton(b: Browser) {
+    Control(Tabler.Book, "书签", longLabel = "历史记录", longPress = { b.panel = Panel.History }) {
+        b.panel = Panel.Bookmarks
+    }
+}
+
+@Composable
+private fun PhoneTabCounter(b: Browser) {
+    val count = b.tabs.size
+    val tint = RevoTheme.colors.accent
+    Box(Modifier.size(48.dp).clip(CircleShape)
+        .combinedClickable(role = Role.Button, onLongClickLabel = "标签管理",
+            onLongClick = { b.panel = Panel.TabManager }, onClick = { b.panel = Panel.Tabs })
+        .semantics { contentDescription = "标签侧栏，$count 个标签" }, Alignment.Center) {
+        Icon(Tabler.BoxMultiple, null, Modifier.size(28.dp), tint = tint)
+        // Centre the glyph in the front square. Announce the full count on the button.
+        SwapContent(count, Modifier.offset(2.33.dp, (-2.33).dp).clearAndSetSemantics { }) { value ->
+            val size = with(LocalDensity.current) { (if (value in 10..99) 9.dp else 11.dp).toSp() }
+            Text(if (value > 99) "∞" else value.toString(), color = tint, fontSize = size, lineHeight = size,
+                fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
 }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -25,12 +26,14 @@ import androidx.core.net.toUri
 import top.reverienook.revo.ui.*
 
 @Composable
-internal fun Modifier.siteAction(shape: Shape, onClick: () -> Unit): Modifier {
+internal fun Modifier.siteAction(shape: Shape, onLongClick: (() -> Unit)? = null, onClick: () -> Unit): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) .94f else 1f, RevoTheme.motion.springSnap, label = "shortcut")
-    return graphicsLayer { scaleX = scale; scaleY = scale }.clip(shape).revoHover(shape = shape)
-        .clickable(source, LocalIndication.current, onClick = onClick)
+    val base = graphicsLayer { scaleX = scale; scaleY = scale }.clip(shape).revoHover(shape = shape)
+    if (onLongClick == null) return base.clickable(source, LocalIndication.current, onClick = onClick)
+    return base.combinedClickable(source, LocalIndication.current, onLongClickLabel = "管理此网站",
+        onLongClick = onLongClick, onClick = onClick)
 }
 
 @Composable

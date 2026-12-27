@@ -51,3 +51,31 @@ internal fun String.isAccountFlow(): Boolean {
     val path = substringAfter("://").substringAfter('/').substringBefore('?').substringBefore('#')
     return path.trimEnd('/') == "authorization" || path.startsWith("oauth/success/")
 }
+
+// Saved links are always navigable web addresses, never search terms or login redirects.
+internal fun String.canSavePage(): Boolean {
+    if (length > 8192 || webUrl().isEmpty() || isAccountFlow()) return false
+    val uri = runCatching { URI(this) }.getOrNull() ?: return false
+    val authority = uri.rawAuthority ?: return false
+    if ('@' in authority || '%' in authority || uri.port == 0 || uri.port > 65535) return false
+    if (authority.startsWith("[")) return uri.host != null
+    val host = authority.substringBefore(':')
+    if (host.isBlank() || host.trim('.').isEmpty()) return false
+    return ':' !in authority || authority.substringAfter(':').toIntOrNull() in 1..65535
+}
+
+// Only normalize an empty root path. Path slashes, query values and fragments can be significant.
+internal fun String.pageKey(): String {
+    if (webUrl().isEmpty()) return this
+    val start = indexOf("://") + 3
+    val end = indexOfAny(charArrayOf('/', '?', '#'), start).let { if (it == -1) length else it }
+    val suffix = substring(end)
+    return substring(0, end).lowercase() + if (suffix.startsWith('/')) suffix else "/$suffix"
+}
+
+internal fun shortcutAddress(input: String): String? {
+    val text = input.trim()
+    if (text.isEmpty()) return null
+    val candidate = if (text.webUrl().isNotEmpty()) text else "https://$text"
+    return candidate.takeIf { it.canSavePage() && Engine.Bing.resolve(text) == it }
+}

@@ -71,6 +71,7 @@ fun SearchSettings(b: Browser) {
     RevoSettingGroup("地址栏建议 · 仅在本机匹配") {
         item { RevoSettingSwitch("打开的标签", o.tabs, { o.tabs = it }) }
         item { RevoSettingSwitch("书签", o.bookmarks, { o.bookmarks = it }) }
+        item { RevoSettingSwitch("稍后读", o.reading, { o.reading = it }, summary = "仅在普通标签输入时匹配") }
         item { RevoSettingSwitch("历史记录", o.history, { o.history = it }, summary = "隐私标签始终隐藏历史记录") }
     }
     RevoSettingGroup("自定义搜索引擎") {

@@ -60,7 +60,7 @@ class Tab(space: Space, val id: String = UUID.randomUUID().toString(), val priva
     }
 }
 
-enum class Panel { None, Search, Tabs, Bookmarks, History, Tools, Settings, Find, Account, Extensions, Privacy, Passwords, Site, Essentials, Customize, Split, Downloads, TabManager, SearchSettings }
+enum class Panel { None, Search, Tabs, Bookmarks, History, Reading, Tools, Settings, Find, Account, Extensions, Privacy, Passwords, Site, Essentials, Customize, Split, Downloads, TabManager, SearchSettings }
 
 class Browser(private val app: Application) : AndroidViewModel(app) {
     val sync = (app as HorizonApp).sync
@@ -75,6 +75,7 @@ class Browser(private val app: Application) : AndroidViewModel(app) {
     }
     private val prefs = workspace.prefs
     val look = BrowserLook(prefs)
+    internal val readingList = ReadingList.load(prefs)
     val runtime by lazy { GeckoRuntime.getDefault(app) }
     val options by lazy { BrowserOptions(prefs, runtime) }
     var sleepMinutes by mutableIntStateOf(prefs.getInt("sleepMinutes", 0))
@@ -183,7 +184,8 @@ class Browser(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun openSite(link: Link) {
-        val existing = tabs.find { it.url.trimEnd('/') == link.url.trimEnd('/') && it.privateMode == tab.privateMode }
+        val key = link.url.pageKey()
+        val existing = tabs.find { it.privateMode == tab.privateMode && it.url.pageKey() == key }
         if (existing != null) select(existing)
         else {
             if (tab.url.isNotEmpty() || tab.pinned) newTab(privateMode = tab.privateMode)
@@ -270,6 +272,34 @@ class Browser(private val app: Application) : AndroidViewModel(app) {
         others.forEach { rememberClosed(it); release(it) }
         workspace.save()
         message("已关闭 ${others.size} 个标签")
+    }
+
+    var checkingDuplicates by mutableStateOf(false)
+        private set
+
+    fun closeDuplicates(candidates: List<Pair<Tab, String>>) {
+        if (checkingDuplicates || downloads.busy || candidates.isEmpty()) return
+        val owner = tab
+        checkingDuplicates = true
+        viewModelScope.launch {
+            var count = 0
+            try {
+                for ((page, url) in candidates) {
+                    if (tab !== owner || downloads.busy) break
+                    val session = page.session
+                    val since = page.memory.backgroundSince
+                    if (session != null && (!session.isOpen || !session.hasNoFormData())) continue
+                    // Never close a new or navigated page on a stale confirmation.
+                    if (tab !== owner || downloads.busy || page.url != url || page.session !== session ||
+                        page.memory.backgroundSince != since || page !in duplicateTabs(tabs, owner, split)) continue
+                    close(page)
+                    count++
+                }
+                message(if (count == 0) "没有可安全关闭的重复标签" else "已关闭 $count 个重复标签")
+            } finally {
+                checkingDuplicates = false
+            }
+        }
     }
 
     fun closePrivateTabs() {

@@ -96,9 +96,12 @@ class MainActivity : ComponentActivity() {
                 KeyEvent.KEYCODE_N -> b.newTab(privateMode = event.isShiftPressed)
                 KeyEvent.KEYCODE_J -> b.panel = Panel.Downloads
                 KeyEvent.KEYCODE_H -> b.panel = Panel.History
-                KeyEvent.KEYCODE_B -> b.panel = Panel.Bookmarks
+                KeyEvent.KEYCODE_FORWARD_DEL, KeyEvent.KEYCODE_DEL ->
+                    if (event.isShiftPressed) b.panel = Panel.Privacy else return false
+                KeyEvent.KEYCODE_B -> b.panel = if (event.isShiftPressed && !b.tab.privateMode) Panel.Reading else Panel.Bookmarks
                 KeyEvent.KEYCODE_D -> if (!b.tab.url.isAccountFlow() && b.tab.url.isNotBlank()) {
-                    if (b.library.bookmarks.links.none { it.url == b.tab.url }) b.library.bookmarks.update(b.tab.link)
+                    if (event.isShiftPressed) b.saveForLater(b.tab.link)
+                    else if (b.library.bookmarks.links.none { it.url == b.tab.url }) b.library.bookmarks.update(b.tab.link)
                     else b.panel = Panel.Bookmarks
                 } else return false
                 KeyEvent.KEYCODE_R -> if (b.tab.error) b.reload() else b.tab.session?.reload(

@@ -66,6 +66,7 @@ android {
 
 dependencies {
     implementation("androidx.activity:activity-compose:1.12.4")
+    implementation("org.jsoup:jsoup:1.22.1")
     implementation("io.github.reverienook:revo-ui:0.1.1")
     implementation("dev.chrisbanes.haze:haze:1.7.2")
     implementation("androidx.compose.material3:material3:1.4.0")

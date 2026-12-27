@@ -56,28 +56,31 @@ fun Landscape(scene: Scene, modifier: Modifier) {
     var bounds by remember { mutableStateOf(IntSize.Zero) }
     // Rasterize once per scene and size. Avoid replaying thousands of path segments
     // on the render thread when the sidebar, keyboard or clock changes.
-    val image by produceState<ImageBitmap?>(null, bounds, scene, night) {
-        val target = bounds
-        if (target.width < 1 || target.height < 1) return@produceState
-        val scale = min(1f, 2048f / max(target.width, target.height))
-        val width = (target.width * scale).roundToInt().coerceAtLeast(1)
-        val height = (target.height * scale).roundToInt().coerceAtLeast(1)
-        val key = LakeKey(scene, night, width, height)
-        lastLake?.takeIf { it.first == key }?.second?.get()?.let {
-            value = it
-            return@produceState
+    // Never put light lettering over a cached light wallpaper when the theme changes.
+    val image by key(scene, night) {
+        produceState<ImageBitmap?>(null, bounds) {
+            val target = bounds
+            if (target.width < 1 || target.height < 1) return@produceState
+            val scale = min(1f, 2048f / max(target.width, target.height))
+            val width = (target.width * scale).roundToInt().coerceAtLeast(1)
+            val height = (target.height * scale).roundToInt().coerceAtLeast(1)
+            val key = LakeKey(scene, night, width, height)
+            lastLake?.takeIf { it.first == key }?.second?.get()?.let {
+                value = it
+                return@produceState
+            }
+            // Scale the previous frame while resizing instead of allocating a bitmap per frame.
+            if (value != null) delay(100)
+            val rendered = withContext(Dispatchers.Default) {
+                val bitmap = ImageBitmap(width, height)
+                CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(bitmap),
+                    Size(width.toFloat(), height.toFloat())) { if (palette == null) paintTide(night) else paintLake(palette, night) }
+                bitmap.prepareToDraw()
+                bitmap
+            }
+            if (height >= 400) lastLake = key to WeakReference(rendered)
+            value = rendered
         }
-        // Scale the previous frame while resizing instead of allocating a bitmap per frame.
-        if (value != null) delay(100)
-        val rendered = withContext(Dispatchers.Default) {
-            val bitmap = ImageBitmap(width, height)
-            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(bitmap),
-                Size(width.toFloat(), height.toFloat())) { if (palette == null) paintTide(night) else paintLake(palette, night) }
-            bitmap.prepareToDraw()
-            bitmap
-        }
-        if (height >= 400) lastLake = key to WeakReference(rendered)
-        value = rendered
     }
     Canvas(modifier.onSizeChanged { bounds = it }) {
         val rendered = image

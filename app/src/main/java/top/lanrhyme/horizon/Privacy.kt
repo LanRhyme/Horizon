@@ -75,10 +75,14 @@ fun LinkActions(b: Browser, link: Link) {
                 b.newTab(privateMode = true)
                 b.navigate(link.url)
             }
+            if (!b.tab.privateMode && link.url.canSavePage()) ReadingAction(b, link, close)
             Tool(Tabler.Bookmark, "添加书签") { close(); b.library.bookmarks.update(link) }
             Tool(Tabler.Copy, "复制链接") {
                 b.copyLink(link.url)
                 close()
+            }
+            cleanLink(link.url)?.let { clean ->
+                Tool(Tabler.Shield, "复制去除跟踪参数的链接") { b.copyLink(clean); close() }
             }
             Tool(Tabler.Share2, "分享链接") {
                 context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND)
